@@ -5,7 +5,11 @@ pub fn translate(source: &str, now: Option<&str>) -> Result<Vec<Step>, Error> {
     translate_as(source, now, None)
 }
 
-pub fn translate_as(source: &str, now: Option<&str>, owner: Option<&str>) -> Result<Vec<Step>, Error> {
+pub fn translate_as(
+    source: &str,
+    now: Option<&str>,
+    owner: Option<&str>,
+) -> Result<Vec<Step>, Error> {
     let tokens = tokenize(source)?;
     let mut translator = Translator {
         source,
@@ -18,6 +22,8 @@ pub fn translate_as(source: &str, now: Option<&str>, owner: Option<&str>) -> Res
     };
     translator.program()
 }
+
+type ValueRow = (usize, Vec<Option<String>>);
 
 struct Translator<'a> {
     source: &'a str,
@@ -53,7 +59,13 @@ struct Found {
 
 impl Found {
     fn new(statements: Vec<String>, effect: Effect, action: Action, table: Option<String>) -> Self {
-        Found { statements, effect, action, table, unique_rows: None }
+        Found {
+            statements,
+            effect,
+            action,
+            table,
+            unique_rows: None,
+        }
     }
 }
 
@@ -70,18 +82,46 @@ enum Distinct {
 }
 
 const PHRASES: &[(&[&str], &str, Option<Clause>)] = &[
-    (&["MUT", "VAA", "NE", "PORUKAT", "JOIL"], "HAVING", Some(Clause::Having)),
-    (&["OTTAA", "VASEMMALT", "KAIKKI", "MESSIIN"], "LEFT JOIN", None),
-    (&["OTTAA", "OIKEELT", "KAIKKI", "MESSIIN"], "RIGHT JOIN", None),
-    (&["OTTAA", "IHAN", "KAIKKI", "MESSIIN"], "FULL OUTER JOIN", None),
+    (
+        &["MUT", "VAA", "NE", "PORUKAT", "JOIL"],
+        "HAVING",
+        Some(Clause::Having),
+    ),
+    (
+        &["OTTAA", "VASEMMALT", "KAIKKI", "MESSIIN"],
+        "LEFT JOIN",
+        None,
+    ),
+    (
+        &["OTTAA", "OIKEELT", "KAIKKI", "MESSIIN"],
+        "RIGHT JOIN",
+        None,
+    ),
+    (
+        &["OTTAA", "IHAN", "KAIKKI", "MESSIIN"],
+        "FULL OUTER JOIN",
+        None,
+    ),
     (&["OTTAA", "VAAN", "TUTUT", "MESSIIN"], "INNER JOIN", None),
     (&["EI", "AINASKAA", "ENEMPÄÄ", "KU"], "<=", None),
     (&["EI", "OO", "MIKÄÄ", "NÄIST"], "NOT IN", None),
-    (&["JA", "SIT", "VIEL", "KAIKKI"], "UNION ALL", Some(Clause::Union)),
+    (
+        &["JA", "SIT", "VIEL", "KAIKKI"],
+        "UNION ALL",
+        Some(Clause::Union),
+    ),
     (&["KAIKKI", "KAIKKIEN", "KANS"], "CROSS JOIN", None),
-    (&["JA", "NIINKU", "JÄRJESTYKSES"], "ORDER BY", Some(Clause::OrderBy)),
+    (
+        &["JA", "NIINKU", "JÄRJESTYKSES"],
+        "ORDER BY",
+        Some(Clause::OrderBy),
+    ),
     (&["JA", "SIT", "VIEL"], "UNION", Some(Clause::Union)),
-    (&["JA", "NÄYTÄ", "VIEL"], "RETURNING", Some(Clause::Returning)),
+    (
+        &["JA", "NÄYTÄ", "VIEL"],
+        "RETURNING",
+        Some(Clause::Returning),
+    ),
     (&["ON", "NIINKU", "AINASKI"], ">=", None),
     (&["EI", "NIINKU", "OO"], "<>", None),
     (&["ON", "VÄHÄ", "NIINKU"], "LIKE", None),
@@ -116,9 +156,36 @@ const PHRASES: &[(&[&str], &str, Option<Clause>)] = &[
 ];
 
 const RESERVED: &[&str] = &[
-    "MUT", "OTTAA", "KAIKKI", "SILLEE", "TÄN", "TIETSÄ", "PISTÄ", "JA", "TOST", "NIINKU", "YLÖS",
-    "ALAS", "ON", "EI", "ENEMMÄ", "VÄHEMMÄ", "AINASKI", "VÄHÄ", "LÖYTYY", "TAI", "JOO", "VITUT",
-    "EMT", "VALKKAA", "SOVITAA", "KATO", "JOS", "NII", "MUUTE", "HOMMA",
+    "MUT",
+    "OTTAA",
+    "KAIKKI",
+    "SILLEE",
+    "TÄN",
+    "TIETSÄ",
+    "PISTÄ",
+    "JA",
+    "TOST",
+    "NIINKU",
+    "YLÖS",
+    "ALAS",
+    "ON",
+    "EI",
+    "ENEMMÄ",
+    "VÄHEMMÄ",
+    "AINASKI",
+    "VÄHÄ",
+    "LÖYTYY",
+    "TAI",
+    "JOO",
+    "VITUT",
+    "EMT",
+    "VALKKAA",
+    "SOVITAA",
+    "KATO",
+    "JOS",
+    "NII",
+    "MUUTE",
+    "HOMMA",
 ];
 
 const FUNCTIONS: &[(&str, &str)] = &[
@@ -162,7 +229,10 @@ impl Translator<'_> {
                 continue;
             }
             if let Some(end) = BLOCK_ENDS.iter().find(|p| self.phrase_at(self.pos, p)) {
-                return Err(self.error_at(self.pos, &format!("{} has no matching YRITÄ or JOS", end.join(" "))));
+                return Err(self.error_at(
+                    self.pos,
+                    &format!("{} has no matching YRITÄ or JOS", end.join(" ")),
+                ));
             }
             steps.push(self.statement()?);
             self.end_statement(true)?;
@@ -180,7 +250,9 @@ impl Translator<'_> {
                 return Ok(steps);
             }
             if let Some(end) = BLOCK_ENDS.iter().find(|p| self.phrase_at(self.pos, p)) {
-                return Err(self.error_at(self.pos, &format!("{} doesn't belong here", end.join(" "))));
+                return Err(
+                    self.error_at(self.pos, &format!("{} doesn't belong here", end.join(" ")))
+                );
             }
             steps.push(self.statement()?);
             self.end_statement(false)?;
@@ -211,16 +283,26 @@ impl Translator<'_> {
             return Ok(Step::EndSession { message });
         }
         if self.eat(&["PERKELE"]) {
-            let message = if self.at_statement_end() { None } else { Some(self.expression_to_statement_end(start)?) };
+            let message = if self.at_statement_end() {
+                None
+            } else {
+                Some(self.expression_to_statement_end(start)?)
+            };
             return Ok(Step::Raise { message });
         }
         if self.eat(&["OHO"]) {
             let message = self.expression_to_statement_end(start)?;
-            return Ok(Step::Message { level: Level::Notice, message });
+            return Ok(Step::Message {
+                level: Level::Notice,
+                message,
+            });
         }
         if self.eat(&["VOI", "VITTU"]) {
             let message = self.expression_to_statement_end(start)?;
-            return Ok(Step::Message { level: Level::Warning, message });
+            return Ok(Step::Message {
+                level: Level::Warning,
+                message,
+            });
         }
         if self.phrase_at(self.pos, &["JOS"]) {
             self.pos += 1;
@@ -243,7 +325,10 @@ impl Translator<'_> {
 
     fn enter_block(&mut self) -> Result<(), Error> {
         if self.blocks >= MAX_BLOCK_DEPTH {
-            return Err(self.error_at(self.pos.saturating_sub(1), "too many nested YRITÄ or JOS blocks"));
+            return Err(self.error_at(
+                self.pos.saturating_sub(1),
+                "too many nested YRITÄ or JOS blocks",
+            ));
         }
         self.blocks += 1;
         Ok(())
@@ -253,13 +338,23 @@ impl Translator<'_> {
         self.enter_block()?;
         let condition_start = self.pos;
         let condition_end = self.find_then()?;
-        let condition = self.body(condition_start, condition_end, Distinct::Sql)?.text;
+        let condition = self
+            .body(condition_start, condition_end, Distinct::Sql)?
+            .text;
         self.pos = condition_end + 1;
         let then = self.statements_until(&[&["MUUTE"], &["HOMMA", "SELVÄ"]])?;
-        let otherwise = if self.eat(&["MUUTE"]) { self.statements_until(&[&["HOMMA", "SELVÄ"]])? } else { Vec::new() };
+        let otherwise = if self.eat(&["MUUTE"]) {
+            self.statements_until(&[&["HOMMA", "SELVÄ"]])?
+        } else {
+            Vec::new()
+        };
         self.expect(&["HOMMA", "SELVÄ"])?;
         self.blocks -= 1;
-        Ok(Step::If { condition, then, otherwise })
+        Ok(Step::If {
+            condition,
+            then,
+            otherwise,
+        })
     }
 
     fn find_then(&self) -> Result<usize, Error> {
@@ -282,7 +377,10 @@ impl Translator<'_> {
             }
             i += 1;
         }
-        Err(self.error_at(self.pos.saturating_sub(1), "JOS needs NII after its condition"))
+        Err(self.error_at(
+            self.pos.saturating_sub(1),
+            "JOS needs NII after its condition",
+        ))
     }
 
     fn expression_to_statement_end(&mut self, start: usize) -> Result<String, Error> {
@@ -315,53 +413,99 @@ impl Translator<'_> {
     fn sql_statement_kind(&mut self, start: usize, end: usize) -> Result<Found, Error> {
         if self.phrase_at(start, &["VALKKAA"]) || self.phrase_at(start, &["SOVITAA", "ET"]) {
             let (sql, unique) = self.query(start, end)?;
-            return Ok(Found { unique_rows: unique, ..Found::new(vec![sql], Effect::Read, Action::Read, None) });
+            return Ok(Found {
+                unique_rows: unique,
+                ..Found::new(vec![sql], Effect::Read, Action::Read, None)
+            });
         }
         let transaction = self.transaction_statement(end)?;
         if let Some(sql) = transaction {
             if self.in_try > 0 {
                 return Err(self.error_at(start, "transaction control isn't allowed inside YRITÄ"));
             }
-            return Ok(Found::new(vec![sql], Effect::Write, Action::Transaction, None));
+            return Ok(Found::new(
+                vec![sql],
+                Effect::Write,
+                Action::Transaction,
+                None,
+            ));
         }
         if self.eat(&["SELITÄ", "NY"]) {
             if self.phrase_at(self.pos, &["IHAN", "OIKEESTI"]) {
-                return Err(self.error_at(self.pos, "SELITÄ NY IHAN OIKEESTI isn't supported by this engine"));
+                return Err(self.error_at(
+                    self.pos,
+                    "SELITÄ NY IHAN OIKEESTI isn't supported by this engine",
+                ));
             }
             let body = self.body(self.pos, end, Distinct::Sql)?;
             self.pos = end;
-            return Ok(Found::new(vec![format!("EXPLAIN {}", body.text)], Effect::Read, Action::Read, None));
+            return Ok(Found::new(
+                vec![format!("EXPLAIN {}", body.text)],
+                Effect::Read,
+                Action::Read,
+                None,
+            ));
         }
         if self.eat(&["PAA"]) {
             let (statements, table) = self.insert(end)?;
-            return Ok(Found::new(statements, Effect::Write, Action::Insert, Some(table)));
+            return Ok(Found::new(
+                statements,
+                Effect::Write,
+                Action::Insert,
+                Some(table),
+            ));
         }
         if self.eat(&["VAIHA"]) {
             let (sql, table) = self.update(end)?;
-            return Ok(Found::new(vec![sql], Effect::Write, Action::Update, Some(table)));
+            return Ok(Found::new(
+                vec![sql],
+                Effect::Write,
+                Action::Update,
+                Some(table),
+            ));
         }
         if self.eat(&["VIE"]) {
             let (sql, table) = self.delete(end)?;
-            return Ok(Found::new(vec![sql], Effect::Delete, Action::Delete, Some(table)));
+            return Ok(Found::new(
+                vec![sql],
+                Effect::Delete,
+                Action::Delete,
+                Some(table),
+            ));
         }
         if self.eat(&["KORJAA"]) {
             return self.alter(end);
         }
         if self.eat(&["DUUNAA"]) {
             let (sql, table) = self.create(end)?;
-            return Ok(Found::new(vec![sql], Effect::Write, Action::Create, Some(table)));
+            return Ok(Found::new(
+                vec![sql],
+                Effect::Write,
+                Action::Create,
+                Some(table),
+            ));
         }
         if self.eat(&["HEIVAA", "TAULU"]) {
             let (sql, table) = self.drop_table()?;
-            return Ok(Found::new(vec![sql], Effect::Delete, Action::Drop, Some(table)));
+            return Ok(Found::new(
+                vec![sql],
+                Effect::Delete,
+                Action::Drop,
+                Some(table),
+            ));
         }
         if self.eat(&["VEDÄ", "TAULU"]) {
-            let table = self.name()?;
+            let table = self.table_name()?;
             self.expect(&["TYHJÄX"])?;
-            return Ok(Found::new(vec![format!("DELETE FROM {table}")], Effect::Delete, Action::Truncate, Some(unquote(&table))));
+            return Ok(Found::new(
+                vec![format!("DELETE FROM {table}")],
+                Effect::Delete,
+                Action::Truncate,
+                Some(unquote(&table)),
+            ));
         }
         if self.eat(&["RISTI", "UUSIX"]) {
-            let table = self.name()?;
+            let table = self.table_name()?;
             self.expect(&["NIINKU"])?;
             let new_name = self.name()?;
             return Ok(Found::new(
@@ -371,7 +515,10 @@ impl Translator<'_> {
                 Some(unquote(&table)),
             ));
         }
-        Err(self.error_at(start, &format!("a statement can't start with {}", self.tokens[start].text)))
+        Err(self.error_at(
+            start,
+            &format!("a statement can't start with {}", self.tokens[start].text),
+        ))
     }
 
     fn transaction_statement(&mut self, end: usize) -> Result<Option<String>, Error> {
@@ -403,39 +550,84 @@ impl Translator<'_> {
             return Ok((body.text, None));
         };
         let Some(limit_at) = position(&body.clauses, Clause::Limit) else {
-            return Ok((body.text, Some(UniqueRows { ignore_case, offset: 0, limit: None })));
+            return Ok((
+                body.text,
+                Some(UniqueRows {
+                    ignore_case,
+                    offset: 0,
+                    limit: None,
+                }),
+            ));
         };
         let limit_end = next_clause_after(&body.clauses, limit_at, body.text.len());
-        let limit_text = body.text[limit_at..limit_end].trim().trim_start_matches("LIMIT").trim();
-        let numbers: Vec<Option<u64>> = limit_text.split(',').map(|n| n.trim().parse().ok()).collect();
+        let limit_text = body.text[limit_at..limit_end]
+            .trim()
+            .trim_start_matches("LIMIT")
+            .trim();
+        let numbers: Vec<Option<u64>> = limit_text
+            .split(',')
+            .map(|n| n.trim().parse().ok())
+            .collect();
         let (offset, limit) = match numbers.as_slice() {
             [Some(limit)] => (0, *limit),
             [Some(offset), Some(limit)] => (*offset, *limit),
-            _ => return Err(self.error_at(start, "with VALKKAA NIINKU, MUT VAA needs plain numbers")),
+            _ => {
+                return Err(self.error_at(start, "with VALKKAA NIINKU, MUT VAA needs plain numbers"))
+            }
         };
-        let text = format!("{}{}", body.text[..limit_at].trim_end(), &body.text[limit_end..]);
-        Ok((text.trim().to_string(), Some(UniqueRows { ignore_case, offset, limit: Some(limit) })))
+        let text = format!(
+            "{}{}",
+            body.text[..limit_at].trim_end(),
+            &body.text[limit_end..]
+        );
+        Ok((
+            text.trim().to_string(),
+            Some(UniqueRows {
+                ignore_case,
+                offset,
+                limit: Some(limit),
+            }),
+        ))
     }
 
     fn insert(&mut self, end: usize) -> Result<(Vec<String>, String), Error> {
         let or_ignore = self.eat(&["VITTU"]);
         if self.phrase_at(self.pos, &["SIT"]) {
-            return Err(self.error_at(self.pos, "PAA SIT (queue for later) isn't supported by this engine"));
+            return Err(self.error_at(
+                self.pos,
+                "PAA SIT (queue for later) isn't supported by this engine",
+            ));
         }
         self.eat(&["NY"]);
-        let table = self.name()?;
-        let columns = if self.is_symbol(self.pos, "(") { Some(self.name_list()?) } else { None };
-        let head = if or_ignore { "INSERT OR IGNORE INTO" } else { "INSERT INTO" };
+        let table = self.table_name()?;
+        let columns = if self.is_symbol(self.pos, "(") {
+            Some(self.name_list()?)
+        } else {
+            None
+        };
+        let head = if or_ignore {
+            "INSERT OR IGNORE INTO"
+        } else {
+            "INSERT INTO"
+        };
         if !self.eat(&["NÄÄ", "VITUN"]) {
             let body = self.body(self.pos, end, Distinct::Sql)?;
             self.pos = end;
-            let columns = columns.map(|c| format!(" ({})", c.join(", "))).unwrap_or_default();
-            return Ok((vec![format!("{head} {table}{columns} {}", body.text)], unquote(&table)));
+            let columns = columns
+                .map(|c| format!(" ({})", c.join(", ")))
+                .unwrap_or_default();
+            return Ok((
+                vec![format!("{head} {table}{columns} {}", body.text)],
+                unquote(&table),
+            ));
         }
         let rows = self.value_rows(end)?;
         let returning = if self.pos < end {
             if !self.phrase_at(self.pos, &["JA", "NÄYTÄ", "VIEL"]) {
-                return Err(self.error_at(self.pos, "expected JA NÄYTÄ VIEL or the end of the statement"));
+                return Err(self.error_at(
+                    self.pos,
+                    "expected JA NÄYTÄ VIEL or the end of the statement",
+                ));
             }
             format!(" {}", self.body(self.pos, end, Distinct::Sql)?.text)
         } else {
@@ -446,7 +638,7 @@ impl Translator<'_> {
         Ok((statements, unquote(&table)))
     }
 
-    fn value_rows(&mut self, end: usize) -> Result<Vec<(usize, Vec<Option<String>>)>, Error> {
+    fn value_rows(&mut self, end: usize) -> Result<Vec<ValueRow>, Error> {
         let mut rows = Vec::new();
         loop {
             let row_start = self.pos;
@@ -484,27 +676,56 @@ impl Translator<'_> {
         returning: &str,
     ) -> Result<Vec<String>, Error> {
         if let Some(columns) = &columns {
-            if let Some((at, _)) = rows.iter().find(|(_, values)| values.len() != columns.len()) {
-                return Err(self.error_at(*at, &format!("this row has a different number of values than the {} columns", columns.len())));
+            if let Some((at, _)) = rows
+                .iter()
+                .find(|(_, values)| values.len() != columns.len())
+            {
+                return Err(self.error_at(
+                    *at,
+                    &format!(
+                        "this row has a different number of values than the {} columns",
+                        columns.len()
+                    ),
+                ));
             }
         }
-        let uses_default = rows.iter().any(|(_, values)| values.iter().any(Option::is_none));
+        let uses_default = rows
+            .iter()
+            .any(|(_, values)| values.iter().any(Option::is_none));
         let Some(columns) = columns else {
-            if let Some((at, _)) = rows.iter().find(|(_, values)| values.iter().any(Option::is_none)) {
-                return Err(self.error_at(*at, "TIETSÄ as a value needs a column list after the table name"));
+            if let Some((at, _)) = rows
+                .iter()
+                .find(|(_, values)| values.iter().any(Option::is_none))
+            {
+                return Err(self.error_at(
+                    *at,
+                    "TIETSÄ as a value needs a column list after the table name",
+                ));
             }
             let values: Vec<String> = rows.iter().map(|(_, v)| row_sql(v)).collect();
-            return Ok(vec![format!("{head} {table} VALUES {}{returning}", values.join(", "))]);
+            return Ok(vec![format!(
+                "{head} {table} VALUES {}{returning}",
+                values.join(", ")
+            )]);
         };
         if !uses_default {
             let values: Vec<String> = rows.iter().map(|(_, v)| row_sql(v)).collect();
-            return Ok(vec![format!("{head} {table} ({}) VALUES {}{returning}", columns.join(", "), values.join(", "))]);
+            return Ok(vec![format!(
+                "{head} {table} ({}) VALUES {}{returning}",
+                columns.join(", "),
+                values.join(", ")
+            )]);
         }
         let mut statements = Vec::new();
         let mut group: Vec<&Vec<Option<String>>> = Vec::new();
-        let pattern = |values: &Vec<Option<String>>| values.iter().map(Option::is_some).collect::<Vec<bool>>();
+        let pattern = |values: &Vec<Option<String>>| {
+            values.iter().map(Option::is_some).collect::<Vec<bool>>()
+        };
         for (_, values) in &rows {
-            if group.first().is_some_and(|first| pattern(first) != pattern(values)) {
+            if group
+                .first()
+                .is_some_and(|first| pattern(first) != pattern(values))
+            {
                 statements.push(grouped_insert(head, table, &columns, &group, returning));
                 group.clear();
             }
@@ -515,29 +736,43 @@ impl Translator<'_> {
     }
 
     fn update(&mut self, end: usize) -> Result<(String, String), Error> {
-        let table = self.name()?;
+        let table = self.table_name()?;
         self.expect(&["PISTÄ"])?;
         let body = self.body(self.pos, end, Distinct::Sql)?;
         self.pos = end;
         self.check_write_clauses(&body, end)?;
-        Ok((limited_write(&format!("UPDATE {table} SET"), &table, &body), unquote(&table)))
+        Ok((
+            limited_write(&format!("UPDATE {table} SET"), &table, &body),
+            unquote(&table),
+        ))
     }
 
     fn delete(&mut self, end: usize) -> Result<(String, String), Error> {
         self.eat(&["NY"]);
         if self.phrase_at(self.pos, &["VITTUUN"]) {
-            return Err(self.error_at(self.pos, "VIE VITTUUN (reduced synchronization) isn't supported by this engine"));
+            return Err(self.error_at(
+                self.pos,
+                "VIE VITTUUN (reduced synchronization) isn't supported by this engine",
+            ));
         }
         self.expect(&["TOST"])?;
-        let table = self.name()?;
+        let table = self.table_name()?;
         let body = self.body(self.pos, end, Distinct::Sql)?;
         self.pos = end;
         self.check_write_clauses(&body, end)?;
-        Ok((limited_write(&format!("DELETE FROM {table}"), &table, &body), unquote(&table)))
+        Ok((
+            limited_write(&format!("DELETE FROM {table}"), &table, &body),
+            unquote(&table),
+        ))
     }
 
     fn check_write_clauses(&self, body: &Body, end: usize) -> Result<(), Error> {
-        let order = [Clause::Where, Clause::OrderBy, Clause::Limit, Clause::Returning];
+        let order = [
+            Clause::Where,
+            Clause::OrderBy,
+            Clause::Limit,
+            Clause::Returning,
+        ];
         let mut last = 0;
         for (clause, _) in &body.clauses {
             let Some(rank) = order.iter().position(|c| c == clause) else {
@@ -557,54 +792,93 @@ impl Translator<'_> {
     fn alter(&mut self, end: usize) -> Result<Found, Error> {
         self.eat(&["NY"]);
         if self.phrase_at(self.pos, &["SAATANA"]) {
-            return Err(self.error_at(self.pos, "KORJAA SAATANA (reduced synchronization) isn't supported by this engine"));
+            return Err(self.error_at(
+                self.pos,
+                "KORJAA SAATANA (reduced synchronization) isn't supported by this engine",
+            ));
         }
-        let table = self.name()?;
+        let table = self.table_name()?;
         self.expect(&["TOTANOIN", "LAIT", "NIINKU"])?;
         let column = self.name()?;
         if self.eat(&["VITTUU"]) {
-            return Ok(Found::new(vec![format!("ALTER TABLE {table} DROP COLUMN {column}")], Effect::Delete, Action::Alter, Some(unquote(&table))));
+            return Ok(Found::new(
+                vec![format!("ALTER TABLE {table} DROP COLUMN {column}")],
+                Effect::Delete,
+                Action::Alter,
+                Some(unquote(&table)),
+            ));
         }
         if self.phrase_at(self.pos, &["UUSIX"]) {
-            return Err(self.error_at(self.pos, "UUSIX isn't supported yet: it would lose the column's other rules"));
+            return Err(self.error_at(
+                self.pos,
+                "UUSIX isn't supported yet: it would lose the column's other rules",
+            ));
         }
         let definition = self.column_definition(column, end)?;
         if self.phrase_at(self.pos, &["TOHO"]) || self.phrase_at(self.pos, &["TÄHÄ"]) {
-            return Err(self.error_at(self.pos, "this engine always adds new columns last, so TOHO and TÄHÄ can't be used"));
+            return Err(self.error_at(
+                self.pos,
+                "this engine always adds new columns last, so TOHO and TÄHÄ can't be used",
+            ));
         }
-        Ok(Found::new(vec![format!("ALTER TABLE {table} ADD COLUMN {definition}")], Effect::Write, Action::Alter, Some(unquote(&table))))
+        Ok(Found::new(
+            vec![format!("ALTER TABLE {table} ADD COLUMN {definition}")],
+            Effect::Write,
+            Action::Alter,
+            Some(unquote(&table)),
+        ))
     }
 
     fn create(&mut self, end: usize) -> Result<(String, String), Error> {
         if self.phrase_at(self.pos, &["KANTA"]) {
-            return Err(self.error_at(self.pos, "DUUNAA KANTA isn't supported: this engine has one database per connection"));
+            return Err(self.error_at(
+                self.pos,
+                "DUUNAA KANTA isn't supported: this engine has one database per connection",
+            ));
         }
         if self.eat(&["TAULU"]) {
-            let if_not_exists = if self.eat(&["JOS", "EI", "VIEL", "OO"]) { " IF NOT EXISTS" } else { "" };
-            let table = self.name()?;
+            let if_not_exists = if self.eat(&["JOS", "EI", "VIEL", "OO"]) {
+                " IF NOT EXISTS"
+            } else {
+                ""
+            };
+            let table = self.table_name()?;
             let definitions = self.table_definitions()?;
-            return Ok((format!("CREATE TABLE{if_not_exists} {table} ({definitions})"), unquote(&table)));
+            return Ok((
+                format!("CREATE TABLE{if_not_exists} {table} ({definitions})"),
+                unquote(&table),
+            ));
         }
         if self.eat(&["OIKOTIE"]) {
             let index = self.name()?;
             self.expect(&["TOST"])?;
-            let table = self.name()?;
+            let table = self.table_name()?;
             let columns = self.name_list()?;
-            return Ok((format!("CREATE INDEX {index} ON {table} ({})", columns.join(", ")), unquote(&table)));
+            return Ok((
+                format!("CREATE INDEX {index} ON {table} ({})", columns.join(", ")),
+                unquote(&table),
+            ));
         }
         if self.eat(&["MAISEMA"]) {
             let view = self.name()?;
             self.expect(&["NIINKU"])?;
             let body = self.body(self.pos, end, Distinct::Sql)?;
             self.pos = end;
-            return Ok((format!("CREATE VIEW {view} AS {}", body.text), unquote(&view)));
+            return Ok((
+                format!("CREATE VIEW {view} AS {}", body.text),
+                unquote(&view),
+            ));
         }
         Err(self.error_at(self.pos, "DUUNAA needs TAULU, OIKOTIE or MAISEMA"))
     }
 
     fn drop_table(&mut self) -> Result<(String, String), Error> {
-        let if_exists = if self.eat(&["JOS", "LÖYTYY"]) { " IF EXISTS" } else { "" };
-        let table = self.name()?;
+        let if_exists = if self.eat(&["JOS", "LÖYTYY"]) {
+            " IF EXISTS"
+        } else {
+            ""
+        };
+        let table = self.table_name()?;
         self.expect(&["VITTUUN"])?;
         Ok((format!("DROP TABLE{if_exists} {table}"), unquote(&table)))
     }
@@ -620,9 +894,13 @@ impl Translator<'_> {
             if self.eat(&["LAINATTU", "AVAIN"]) {
                 let columns = self.name_list()?;
                 self.expect(&["VIITTAA", "TOHO"])?;
-                let table = self.name()?;
+                let table = self.table_name()?;
                 let targets = self.name_list()?;
-                definitions.push(format!("FOREIGN KEY ({}) REFERENCES {table} ({})", columns.join(", "), targets.join(", ")));
+                definitions.push(format!(
+                    "FOREIGN KEY ({}) REFERENCES {table} ({})",
+                    columns.join(", "),
+                    targets.join(", ")
+                ));
             } else {
                 let column = self.name()?;
                 definitions.push(self.column_definition(column, close)?);
@@ -641,7 +919,11 @@ impl Translator<'_> {
 
     fn column_definition(&mut self, column: String, end: usize) -> Result<String, Error> {
         let mut parts = vec![column, self.type_name()?];
-        while self.pos < end && !self.is_symbol(self.pos, ",") && !self.phrase_at(self.pos, &["TOHO"]) && !self.phrase_at(self.pos, &["TÄHÄ"]) {
+        while self.pos < end
+            && !self.is_symbol(self.pos, ",")
+            && !self.phrase_at(self.pos, &["TOHO"])
+            && !self.phrase_at(self.pos, &["TÄHÄ"])
+        {
             let rule = self.column_rule(parts.last().map(String::as_str))?;
             parts.push(rule);
         }
@@ -660,7 +942,10 @@ impl Translator<'_> {
         }
         if self.phrase_at(self.pos, &["AINA", "YKS", "LISÄÄ"]) {
             if previous != Some("PRIMARY KEY") {
-                return Err(self.error_at(self.pos, "this engine needs PÄÄAVAIN right before AINA YKS LISÄÄ"));
+                return Err(self.error_at(
+                    self.pos,
+                    "this engine needs PÄÄAVAIN right before AINA YKS LISÄÄ",
+                ));
             }
             self.pos += 3;
             return Ok("AUTOINCREMENT".to_string());
@@ -682,43 +967,82 @@ impl Translator<'_> {
             return Ok(format!("CHECK ({condition})"));
         }
         if self.eat(&["VIITTAA", "TOHO"]) {
-            let table = self.name()?;
-            let columns = if self.is_symbol(self.pos, "(") { format!(" ({})", self.name_list()?.join(", ")) } else { String::new() };
+            let table = self.table_name()?;
+            let columns = if self.is_symbol(self.pos, "(") {
+                format!(" ({})", self.name_list()?.join(", "))
+            } else {
+                String::new()
+            };
             return Ok(format!("REFERENCES {table}{columns}"));
         }
-        Err(self.error_at(self.pos, &format!("{} isn't a column rule", self.describe(self.pos))))
+        Err(self.error_at(
+            self.pos,
+            &format!("{} isn't a column rule", self.describe(self.pos)),
+        ))
     }
 
     fn type_name(&mut self) -> Result<String, Error> {
-        let base = if let Some((phrase, sql)) = TYPES.iter().find(|(p, _)| self.phrase_at(self.pos, p)) {
-            self.pos += phrase.len();
+        let (sql, next) = self.type_name_at(self.pos)?;
+        self.pos = next;
+        Ok(sql)
+    }
+
+    fn type_name_at(&self, start: usize) -> Result<(String, usize), Error> {
+        let mut pos = start;
+        let base = if let Some((phrase, sql)) = TYPES.iter().find(|(p, _)| self.phrase_at(pos, p)) {
+            pos += phrase.len();
             sql.to_string()
-        } else if self.kind_at(self.pos) == Some(&Kind::Word) && !self.is_keyword_start(self.pos) {
-            self.pos += 1;
-            self.tokens[self.pos - 1].text.to_uppercase()
+        } else if self.is_plain_type_word(pos) {
+            pos += 1;
+            self.tokens[pos - 1].text.to_uppercase()
         } else {
-            return Err(self.error_at(self.pos, &format!("expected a type, found {}", self.describe(self.pos))));
+            return Err(self.error_at(
+                pos,
+                &format!("expected a type, found {}", self.describe(pos)),
+            ));
         };
-        if !self.is_symbol(self.pos, "(") {
-            return Ok(base);
+        if !self.is_symbol(pos, "(") {
+            return Ok((base, pos));
         }
-        let close = self.matching_paren(self.pos)?;
+        let close = self.matching_paren(pos)?;
         let mut size = Vec::new();
-        for i in self.pos + 1..close {
+        for i in pos + 1..close {
             let token = &self.tokens[i];
             if token.kind != Kind::Number && !(token.kind == Kind::Symbol && token.text == ",") {
                 return Err(self.error_at(i, "a type size can only contain numbers"));
             }
             size.push(token.text.clone());
         }
-        self.pos = close + 1;
-        Ok(format!("{base}({})", size.join("").replace(',', ", ")))
+        Ok((
+            format!("{base}({})", size.join("").replace(',', ", ")),
+            close + 1,
+        ))
+    }
+
+    fn is_plain_type_word(&self, i: usize) -> bool {
+        let Some(token) = self.tokens.get(i) else {
+            return false;
+        };
+        token.kind == Kind::Word
+            && !self.is_keyword_start(i)
+            && !RESERVED.contains(&token.key.as_str())
+            && !SQL_KEYWORDS.contains(&token.text.to_uppercase().as_str())
     }
 
     fn is_keyword_start(&self, i: usize) -> bool {
-        ["PÄÄAVAIN", "PAKKO", "AINOO", "AINA", "TIETSÄ", "KATO", "VIITTAA", "TOHO", "TÄHÄ"]
-            .iter()
-            .any(|k| self.phrase_at(i, &[k]))
+        [
+            "PÄÄAVAIN",
+            "PAKKO",
+            "AINOO",
+            "AINA",
+            "TIETSÄ",
+            "KATO",
+            "VIITTAA",
+            "TOHO",
+            "TÄHÄ",
+        ]
+        .iter()
+        .any(|k| self.phrase_at(i, &[k]))
     }
 
     fn single_value_end(&self, from: usize) -> Result<usize, Error> {
@@ -793,14 +1117,22 @@ impl Translator<'_> {
                         if self.phrase_at(i, &["NIINKU"]) {
                             let case_matters = self.phrase_at(i + 1, &["VITTU"]);
                             if depth == 0 && distinct == Distinct::Outermost {
-                                if selects_at_top > 1 || clauses.iter().any(|(c, _)| *c == Clause::Union) {
-                                    return Err(self.error_at(i, "NIINKU can't be combined with JA SIT VIEL here"));
+                                if selects_at_top > 1
+                                    || clauses.iter().any(|(c, _)| *c == Clause::Union)
+                                {
+                                    return Err(self.error_at(
+                                        i,
+                                        "NIINKU can't be combined with JA SIT VIEL here",
+                                    ));
                                 }
                                 unique = Some(!case_matters);
                             } else if case_matters {
                                 out.push("DISTINCT");
                             } else {
-                                return Err(self.error_at(i, "NIINKU without VITTU only works in the outermost VALKKAA"));
+                                return Err(self.error_at(
+                                    i,
+                                    "NIINKU without VITTU only works in the outermost VALKKAA",
+                                ));
                             }
                             i += if case_matters { 2 } else { 1 };
                         }
@@ -837,13 +1169,19 @@ impl Translator<'_> {
                     }
                     if cast_depths.last() == Some(&depth) && self.phrase_at(i, &["NIINKU"]) {
                         out.push("AS");
-                        let mut typer = self.cursor(i + 1);
-                        let type_sql = typer.type_name()?;
+                        let (type_sql, next) = self.type_name_at(i + 1)?;
+                        if self.phrase_at(next, &["NIINKU"]) {
+                            return Err(
+                                self.error_at(next, "TEESIIT takes only one NIINKU and one type")
+                            );
+                        }
                         out.push(&type_sql);
-                        i = typer.pos;
+                        i = next;
                         continue;
                     }
-                    if let Some((phrase, sql, clause)) = PHRASES.iter().find(|(p, _, _)| self.phrase_at(i, p)) {
+                    if let Some((phrase, sql, clause)) =
+                        PHRASES.iter().find(|(p, _, _)| self.phrase_at(i, p))
+                    {
                         if let Some(clause) = clause {
                             if depth == 0 {
                                 self.check_clause(&clauses, *clause, i)?;
@@ -873,33 +1211,55 @@ impl Translator<'_> {
             return Err(self.error_at(to.saturating_sub(1), "a ( is never closed"));
         }
         if !case_depths.is_empty() {
-            return Err(self.error_at(to.saturating_sub(1), "KATO is never closed with HOMMA SELVÄ"));
+            return Err(self.error_at(
+                to.saturating_sub(1),
+                "KATO is never closed with HOMMA SELVÄ",
+            ));
         }
-        let mut body = Body { text: out.text, clauses, unique };
+        let mut body = Body {
+            text: out.text,
+            clauses,
+            unique,
+        };
         reorder_limit_before_order(&mut body);
         Ok(body)
     }
 
-    fn function(&self, i: usize, out: &mut Output, closers: &mut Vec<String>, cast_depths: &mut Vec<usize>) -> Result<usize, Error> {
+    fn function(
+        &self,
+        i: usize,
+        out: &mut Output,
+        closers: &mut Vec<String>,
+        cast_depths: &mut Vec<usize>,
+    ) -> Result<usize, Error> {
         let key = self.tokens[i].key.as_str();
         let constant = match key {
             "SAATANAST" => Some("9223372036854775807".to_string()),
             "SIMOSTI" => Some("100".to_string()),
-            "NYT" => Some(self.now.clone().unwrap_or_else(|| "CURRENT_TIMESTAMP".to_string())),
+            "NYT" => Some(
+                self.now
+                    .clone()
+                    .unwrap_or_else(|| "CURRENT_TIMESTAMP".to_string()),
+            ),
             "MINÄ" => Some(self.owner.clone().unwrap_or_else(|| "NULL".to_string())),
             "IHANSAMA" => Some("(abs(random()) / 9223372036854775808.0)".to_string()),
             _ => None,
         };
         if let Some(constant) = constant {
             if !self.is_symbol(i + 2, ")") {
-                return Err(self.error_at(i, &format!("{}() takes no arguments", self.tokens[i].text)));
+                return Err(
+                    self.error_at(i, &format!("{}() takes no arguments", self.tokens[i].text))
+                );
             }
             out.push(&constant);
             return Ok(i + 3);
         }
         let (open, close) = match key {
             "TYHJII" => ("((".to_string(), ") IS NULL)".to_string()),
-            "FIKSAA" => ("replace(replace(".to_string(), ", 'ks', 'x'), 'ts', 'z')".to_string()),
+            "FIKSAA" => (
+                "replace(replace(".to_string(),
+                ", 'ks', 'x'), 'ts', 'z')".to_string(),
+            ),
             "TEESIIT" => {
                 cast_depths.push(closers.len() + 1);
                 ("CAST(".to_string(), ")".to_string())
@@ -911,11 +1271,17 @@ impl Translator<'_> {
                     .map(|(_, sql)| sql.to_string())
                     .unwrap_or_else(|| name_key(&self.tokens[i].text));
                 if RESERVED.contains(&key) {
-                    return Err(self.error_at(i, &format!("{} doesn't fit here", self.tokens[i].text)));
+                    return Err(
+                        self.error_at(i, &format!("{} doesn't fit here", self.tokens[i].text))
+                    );
                 }
                 let upper = name.to_uppercase();
-                if SQL_KEYWORDS.contains(&upper.as_str()) && !SQL_FUNCTIONS_NAMED_LIKE_KEYWORDS.contains(&upper.as_str()) {
-                    return Err(self.error_at(i, &format!("{} isn't a function", self.tokens[i].text)));
+                if SQL_KEYWORDS.contains(&upper.as_str())
+                    && !SQL_FUNCTIONS_NAMED_LIKE_KEYWORDS.contains(&upper.as_str())
+                {
+                    return Err(
+                        self.error_at(i, &format!("{} isn't a function", self.tokens[i].text))
+                    );
                 }
                 (format!("{name}("), ")".to_string())
             }
@@ -926,11 +1292,19 @@ impl Translator<'_> {
         Ok(i + 2)
     }
 
-    fn check_clause(&self, clauses: &[(Clause, usize)], clause: Clause, i: usize) -> Result<(), Error> {
+    fn check_clause(
+        &self,
+        clauses: &[(Clause, usize)],
+        clause: Clause,
+        i: usize,
+    ) -> Result<(), Error> {
         if clause == Clause::Union || clause == Clause::From {
             return Ok(());
         }
-        let since_union = clauses.iter().rev().take_while(|(c, _)| *c != Clause::Union);
+        let since_union = clauses
+            .iter()
+            .rev()
+            .take_while(|(c, _)| *c != Clause::Union);
         if since_union.into_iter().any(|(c, _)| *c == clause) {
             return Err(self.error_at(i, &format!("{} appears twice", self.tokens[i].text)));
         }
@@ -944,20 +1318,22 @@ impl Translator<'_> {
         let Some((Clause::Limit, at)) = clauses.last() else {
             return false;
         };
-        let after = out.text[*at..].trim_start().trim_start_matches("LIMIT").trim();
+        let after = out.text[*at..]
+            .trim_start()
+            .trim_start_matches("LIMIT")
+            .trim();
         after.is_empty() || after.ends_with(',')
     }
 
-    fn cursor(&self, pos: usize) -> Translator<'_> {
-        Translator {
-            source: self.source,
-            tokens: self.tokens.clone(),
-            pos,
-            now: self.now.clone(),
-            owner: self.owner.clone(),
-            in_try: self.in_try,
-            blocks: self.blocks,
+    fn table_name(&mut self) -> Result<String, Error> {
+        let table = self.name()?;
+        if self.is_symbol(self.pos, ".") {
+            return Err(self.error_at(
+                self.pos,
+                "a table name can't have a . after it: there are no other databases here",
+            ));
         }
+        Ok(table)
     }
 
     fn name(&mut self) -> Result<String, Error> {
@@ -966,8 +1342,15 @@ impl Translator<'_> {
         };
         let sql = match token.kind {
             Kind::QuotedName => quote_name(&token.key),
-            Kind::Word if !RESERVED.contains(&token.key.as_str()) => quote_name(&name_key(&token.text)),
-            _ => return Err(self.error_at(self.pos, &format!("expected a name, found {}", self.describe(self.pos)))),
+            Kind::Word if !RESERVED.contains(&token.key.as_str()) => {
+                quote_name(&name_key(&token.text))
+            }
+            _ => {
+                return Err(self.error_at(
+                    self.pos,
+                    &format!("expected a name, found {}", self.describe(self.pos)),
+                ))
+            }
         };
         self.pos += 1;
         Ok(sql)
@@ -1055,17 +1438,28 @@ impl Translator<'_> {
         if self.eat(phrase) {
             return Ok(());
         }
-        Err(self.error_at(self.pos, &format!("expected {}, found {}", phrase.join(" "), self.describe(self.pos))))
+        Err(self.error_at(
+            self.pos,
+            &format!(
+                "expected {}, found {}",
+                phrase.join(" "),
+                self.describe(self.pos)
+            ),
+        ))
     }
 
     fn phrase_at(&self, i: usize, phrase: &[&str]) -> bool {
         phrase.iter().enumerate().all(|(n, word)| {
-            self.tokens.get(i + n).is_some_and(|t| t.kind == Kind::Word && t.key == *word)
+            self.tokens
+                .get(i + n)
+                .is_some_and(|t| t.kind == Kind::Word && t.key == *word)
         })
     }
 
     fn is_symbol(&self, i: usize, symbol: &str) -> bool {
-        self.tokens.get(i).is_some_and(|t| t.kind == Kind::Symbol && t.text == symbol)
+        self.tokens
+            .get(i)
+            .is_some_and(|t| t.kind == Kind::Symbol && t.text == symbol)
     }
 
     fn kind_at(&self, i: usize) -> Option<&Kind> {
@@ -1073,7 +1467,9 @@ impl Translator<'_> {
     }
 
     fn describe(&self, i: usize) -> String {
-        self.tokens.get(i).map_or("the end".to_string(), |t| t.text.clone())
+        self.tokens
+            .get(i)
+            .map_or("the end".to_string(), |t| t.text.clone())
     }
 
     fn korso_text(&self, start: usize, end: usize) -> String {
@@ -1091,30 +1487,63 @@ impl Translator<'_> {
 
     fn error_eof(&self, message: &str) -> Error {
         let line = self.source.lines().count().max(1);
-        let column = self.source.lines().last().map_or(1, |l| l.chars().count() + 1);
+        let column = self
+            .source
+            .lines()
+            .last()
+            .map_or(1, |l| l.chars().count() + 1);
         Error::at(line, column, message)
     }
 }
 
 fn row_sql(values: &[Option<String>]) -> String {
-    let values: Vec<&str> = values.iter().map(|v| v.as_deref().unwrap_or("DEFAULT")).collect();
+    let values: Vec<&str> = values
+        .iter()
+        .map(|v| v.as_deref().unwrap_or("DEFAULT"))
+        .collect();
     format!("({})", values.join(", "))
 }
 
-fn grouped_insert(head: &str, table: &str, columns: &[String], rows: &[&Vec<Option<String>>], returning: &str) -> Vec<String> {
+fn grouped_insert(
+    head: &str,
+    table: &str,
+    columns: &[String],
+    rows: &[&Vec<Option<String>>],
+    returning: &str,
+) -> Vec<String> {
     let Some(first) = rows.first() else {
         return Vec::new();
     };
-    let used: Vec<usize> = first.iter().enumerate().filter(|(_, v)| v.is_some()).map(|(n, _)| n).collect();
+    let used: Vec<usize> = first
+        .iter()
+        .enumerate()
+        .filter(|(_, v)| v.is_some())
+        .map(|(n, _)| n)
+        .collect();
     if used.is_empty() {
-        return rows.iter().map(|_| format!("{head} {table} DEFAULT VALUES{returning}")).collect();
+        return rows
+            .iter()
+            .map(|_| format!("{head} {table} DEFAULT VALUES{returning}"))
+            .collect();
     }
     let names: Vec<&str> = used.iter().map(|n| columns[*n].as_str()).collect();
     let values: Vec<String> = rows
         .iter()
-        .map(|row| format!("({})", used.iter().map(|n| row[*n].as_deref().unwrap_or("NULL")).collect::<Vec<_>>().join(", ")))
+        .map(|row| {
+            format!(
+                "({})",
+                used.iter()
+                    .map(|n| row[*n].as_deref().unwrap_or("NULL"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        })
         .collect();
-    vec![format!("{head} {table} ({}) VALUES {}{returning}", names.join(", "), values.join(", "))]
+    vec![format!(
+        "{head} {table} ({}) VALUES {}{returning}",
+        names.join(", "),
+        values.join(", ")
+    )]
 }
 
 fn limited_write(head: &str, table: &str, body: &Body) -> String {
@@ -1123,7 +1552,11 @@ fn limited_write(head: &str, table: &str, body: &Body) -> String {
     if order.is_none() && limit.is_none() {
         return format!("{head} {}", body.text).trim().to_string();
     }
-    let first_sorting = order.into_iter().chain(limit).min().unwrap_or(body.text.len());
+    let first_sorting = order
+        .into_iter()
+        .chain(limit)
+        .min()
+        .unwrap_or(body.text.len());
     let returning_at = position(&body.clauses, Clause::Returning).unwrap_or(body.text.len());
     let where_at = position(&body.clauses, Clause::Where);
     let before_where = &body.text[..where_at.unwrap_or(first_sorting)];
@@ -1147,10 +1580,15 @@ fn reorder_limit_before_order(body: &mut Body) {
     if body.clauses.iter().any(|(c, _)| *c == Clause::Union) {
         return;
     }
-    let (Some(limit_at), Some(order_at)) = (position(&body.clauses, Clause::Limit), position(&body.clauses, Clause::OrderBy)) else {
+    let (Some(limit_at), Some(order_at)) = (
+        position(&body.clauses, Clause::Limit),
+        position(&body.clauses, Clause::OrderBy),
+    ) else {
         return;
     };
-    if limit_at > order_at {
+    if limit_at > order_at
+        || next_clause_after(&body.clauses, limit_at, body.text.len()) != order_at
+    {
         return;
     }
     let order_end = next_clause_after(&body.clauses, order_at, body.text.len());
@@ -1164,11 +1602,14 @@ fn reorder_limit_before_order(body: &mut Body) {
     );
     let new_order_at = text[..limit_at].trim_end().len() + 1;
     let new_limit_at = new_order_at + text[order_at..order_end].trim().len() + 1;
+    let new_rest_at = new_limit_at + text[limit_at..order_at].trim().len();
     for (clause, at) in body.clauses.iter_mut() {
         if *clause == Clause::OrderBy {
             *at = new_order_at;
         } else if *clause == Clause::Limit {
             *at = new_limit_at;
+        } else if *at >= order_end {
+            *at = *at - order_end + new_rest_at;
         }
     }
     body.clauses.sort_by_key(|(_, at)| *at);
@@ -1176,15 +1617,24 @@ fn reorder_limit_before_order(body: &mut Body) {
 }
 
 fn position(clauses: &[(Clause, usize)], clause: Clause) -> Option<usize> {
-    clauses.iter().find(|(c, _)| *c == clause).map(|(_, at)| *at)
+    clauses
+        .iter()
+        .find(|(c, _)| *c == clause)
+        .map(|(_, at)| *at)
 }
 
 fn next_clause_after(clauses: &[(Clause, usize)], at: usize, end: usize) -> usize {
-    clauses.iter().map(|(_, p)| *p).filter(|p| *p > at).min().unwrap_or(end)
+    clauses
+        .iter()
+        .map(|(_, p)| *p)
+        .filter(|p| *p > at)
+        .min()
+        .unwrap_or(end)
 }
 
 fn unquote(quoted: &str) -> String {
-    String::from_utf8(unquote_bytes(quoted.as_bytes())).expect("removing ASCII quotes keeps UTF-8 valid")
+    String::from_utf8(unquote_bytes(quoted.as_bytes()))
+        .expect("removing ASCII quotes keeps UTF-8 valid")
 }
 
 fn quote_name(name: &str) -> String {
@@ -1196,7 +1646,8 @@ fn quote_text(text: &str) -> String {
 }
 
 fn wrap_in_quotes(quote: u8, inner: &str) -> String {
-    String::from_utf8(wrap_bytes(quote, inner.as_bytes())).expect("adding ASCII quotes keeps UTF-8 valid")
+    String::from_utf8(wrap_bytes(quote, inner.as_bytes()))
+        .expect("adding ASCII quotes keeps UTF-8 valid")
 }
 
 fn wrap_bytes(quote: u8, inner: &[u8]) -> Vec<u8> {
@@ -1297,7 +1748,10 @@ mod proofs {
         let input = &bytes[..len];
         let quoted = wrap_bytes(b'\'', input);
         assert!(quoted.len() >= 2 && quoted[0] == b'\'' && quoted[quoted.len() - 1] == b'\'');
-        assert_eq!(undouble(&quoted[1..quoted.len() - 1], b'\'').as_deref(), Some(input));
+        assert_eq!(
+            undouble(&quoted[1..quoted.len() - 1], b'\'').as_deref(),
+            Some(input)
+        );
     }
 
     #[kani::proof]
@@ -1307,11 +1761,166 @@ mod proofs {
         let input = &bytes[..len];
         let quoted = wrap_bytes(b'"', input);
         assert!(quoted.len() >= 2 && quoted[0] == b'"' && quoted[quoted.len() - 1] == b'"');
-        assert_eq!(undouble(&quoted[1..quoted.len() - 1], b'"').as_deref(), Some(input));
+        assert_eq!(
+            undouble(&quoted[1..quoted.len() - 1], b'"').as_deref(),
+            Some(input)
+        );
         assert_eq!(unquote_bytes(&quoted), input);
     }
 }
 
 const SQL_FUNCTIONS_NAMED_LIKE_KEYWORDS: &[&str] = &["REPLACE", "LIKE", "GLOB"];
 
-const SQL_KEYWORDS: &[&str] = &["ABORT", "ACTION", "ADD", "AFTER", "ALL", "ALTER", "ALWAYS", "ANALYZE", "AND", "AS", "ASC", "ATTACH", "AUTOINCREMENT", "BEFORE", "BEGIN", "BETWEEN", "BY", "CASCADE", "CASE", "CAST", "CHECK", "COLLATE", "COLUMN", "COMMIT", "CONCURRENT", "CONFLICT", "CONSTRAINT", "CREATE", "CROSS", "CURRENT", "CURRENT_DATE", "CURRENT_TIME", "CURRENT_TIMESTAMP", "DATABASE", "DEFAULT", "DEFERRABLE", "DEFERRED", "DELETE", "DESC", "DETACH", "DISTINCT", "DO", "DROP", "EACH", "ELSE", "END", "ESCAPE", "EXCEPT", "EXCLUDE", "EXCLUSIVE", "EXISTS", "EXPLAIN", "FAIL", "FILTER", "FIRST", "FOLLOWING", "FOR", "FOREIGN", "FROM", "FULL", "GENERATED", "GLOB", "GROUP", "GROUPS", "HAVING", "IF", "IGNORE", "IMMEDIATE", "IN", "INDEX", "INDEXED", "INITIALLY", "INNER", "INSERT", "INSTEAD", "INTERSECT", "INTO", "IS", "ISNULL", "JOIN", "KEY", "LAST", "LEFT", "LIKE", "LIMIT", "MATCH", "MATERIALIZED", "NATURAL", "NO", "NOT", "NOTHING", "NOTNULL", "NULL", "NULLS", "OF", "OFFSET", "ON", "OPTIMIZE", "OR", "ORDER", "OTHERS", "OUTER", "OVER", "PARTITION", "PLAN", "PRAGMA", "PRECEDING", "PRIMARY", "QUERY", "RAISE", "RANGE", "RECURSIVE", "REFERENCES", "REGEXP", "REINDEX", "RELEASE", "RENAME", "REPLACE", "RESTRICT", "RETURNING", "RIGHT", "ROLLBACK", "ROW", "ROWS", "SAVEPOINT", "SELECT", "SET", "TABLE", "TEMP", "TEMPORARY", "THEN", "TIES", "TO", "TRANSACTION", "TRIGGER", "TYPE", "UNBOUNDED", "UNION", "UNIQUE", "UPDATE", "USING", "VACUUM", "VALUES", "VIEW", "VIRTUAL", "WHEN", "WHERE", "WINDOW", "WITH", "WITHIN", "WITHOUT"];
+const SQL_KEYWORDS: &[&str] = &[
+    "ABORT",
+    "ACTION",
+    "ADD",
+    "AFTER",
+    "ALL",
+    "ALTER",
+    "ALWAYS",
+    "ANALYZE",
+    "AND",
+    "AS",
+    "ASC",
+    "ATTACH",
+    "AUTOINCREMENT",
+    "BEFORE",
+    "BEGIN",
+    "BETWEEN",
+    "BY",
+    "CASCADE",
+    "CASE",
+    "CAST",
+    "CHECK",
+    "COLLATE",
+    "COLUMN",
+    "COMMIT",
+    "CONCURRENT",
+    "CONFLICT",
+    "CONSTRAINT",
+    "CREATE",
+    "CROSS",
+    "CURRENT",
+    "CURRENT_DATE",
+    "CURRENT_TIME",
+    "CURRENT_TIMESTAMP",
+    "DATABASE",
+    "DEFAULT",
+    "DEFERRABLE",
+    "DEFERRED",
+    "DELETE",
+    "DESC",
+    "DETACH",
+    "DISTINCT",
+    "DO",
+    "DROP",
+    "EACH",
+    "ELSE",
+    "END",
+    "ESCAPE",
+    "EXCEPT",
+    "EXCLUDE",
+    "EXCLUSIVE",
+    "EXISTS",
+    "EXPLAIN",
+    "FAIL",
+    "FILTER",
+    "FIRST",
+    "FOLLOWING",
+    "FOR",
+    "FOREIGN",
+    "FROM",
+    "FULL",
+    "GENERATED",
+    "GLOB",
+    "GROUP",
+    "GROUPS",
+    "HAVING",
+    "IF",
+    "IGNORE",
+    "IMMEDIATE",
+    "IN",
+    "INDEX",
+    "INDEXED",
+    "INITIALLY",
+    "INNER",
+    "INSERT",
+    "INSTEAD",
+    "INTERSECT",
+    "INTO",
+    "IS",
+    "ISNULL",
+    "JOIN",
+    "KEY",
+    "LAST",
+    "LEFT",
+    "LIKE",
+    "LIMIT",
+    "MATCH",
+    "MATERIALIZED",
+    "NATURAL",
+    "NO",
+    "NOT",
+    "NOTHING",
+    "NOTNULL",
+    "NULL",
+    "NULLS",
+    "OF",
+    "OFFSET",
+    "ON",
+    "OPTIMIZE",
+    "OR",
+    "ORDER",
+    "OTHERS",
+    "OUTER",
+    "OVER",
+    "PARTITION",
+    "PLAN",
+    "PRAGMA",
+    "PRECEDING",
+    "PRIMARY",
+    "QUERY",
+    "RAISE",
+    "RANGE",
+    "RECURSIVE",
+    "REFERENCES",
+    "REGEXP",
+    "REINDEX",
+    "RELEASE",
+    "RENAME",
+    "REPLACE",
+    "RESTRICT",
+    "RETURNING",
+    "RIGHT",
+    "ROLLBACK",
+    "ROW",
+    "ROWS",
+    "SAVEPOINT",
+    "SELECT",
+    "SET",
+    "TABLE",
+    "TEMP",
+    "TEMPORARY",
+    "THEN",
+    "TIES",
+    "TO",
+    "TRANSACTION",
+    "TRIGGER",
+    "TYPE",
+    "UNBOUNDED",
+    "UNION",
+    "UNIQUE",
+    "UPDATE",
+    "USING",
+    "VACUUM",
+    "VALUES",
+    "VIEW",
+    "VIRTUAL",
+    "WHEN",
+    "WHERE",
+    "WINDOW",
+    "WITH",
+    "WITHIN",
+    "WITHOUT",
+];

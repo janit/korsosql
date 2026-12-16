@@ -12,7 +12,7 @@ ExecStart=/usr/local/bin/korsosql-server --bind 127.0.0.1:8097 --trust-proxy --r
 Restart=always
 RestartSec=3
 RestartPreventExitStatus=2
-MemoryMax=512M
+MemoryMax=128M
 
 DynamicUser=yes
 NoNewPrivileges=yes

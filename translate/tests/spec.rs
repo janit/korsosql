@@ -1,4 +1,7 @@
-use korsosql_translate::{changed_tables, strongest_effect, translate, translate_as, Action, Effect, Level, Step, UniqueRows};
+use korsosql_translate::{
+    changed_tables, strongest_effect, translate, translate_as, Action, Effect, Level, Step,
+    UniqueRows,
+};
 
 fn sql(source: &str) -> Vec<String> {
     let steps = translate(source, None).unwrap_or_else(|e| panic!("{source}: {e}"));
@@ -53,14 +56,26 @@ fn create_table_maps_types_and_column_rules() {
 
 #[test]
 fn acceptance_cases_from_section_10() {
-    assert_eq!(one("VALKKAA 5 AINASKI 5, 5 EI AINASKAA 5;"), "SELECT 5 >= 5, 5 <= 5");
-    assert_eq!(one("VALKKAA TYHJII(EMT), TYHJII(0), EMT ON NIINKU EMT;"), "SELECT ((NULL) IS NULL), ((0) IS NULL), NULL = NULL");
+    assert_eq!(
+        one("VALKKAA 5 AINASKI 5, 5 EI AINASKAA 5;"),
+        "SELECT 5 >= 5, 5 <= 5"
+    );
+    assert_eq!(
+        one("VALKKAA TYHJII(EMT), TYHJII(0), EMT ON NIINKU EMT;"),
+        "SELECT ((NULL) IS NULL), ((0) IS NULL), NULL = NULL"
+    );
     assert_eq!(
         one("VALKKAA FIKSAA('yksi');"),
         "SELECT replace(replace('yksi', 'ks', 'x'), 'ts', 'z')"
     );
-    assert_eq!(one("VALKKAA 'PAA VITTU' NIINKU \"TIETSÄ MISS\";"), "SELECT 'PAA VITTU' AS \"TIETSÄ MISS\"");
-    assert_eq!(one("valkkaa 1 niinku lisätty, 2 niinku lisatty;"), "SELECT 1 AS \"lisätty\", 2 AS \"lisatty\"");
+    assert_eq!(
+        one("VALKKAA 'PAA VITTU' NIINKU \"TIETSÄ MISS\";"),
+        "SELECT 'PAA VITTU' AS \"TIETSÄ MISS\""
+    );
+    assert_eq!(
+        one("valkkaa 1 niinku lisätty, 2 niinku lisatty;"),
+        "SELECT 1 AS \"lisätty\", 2 AS \"lisatty\""
+    );
     assert_eq!(
         one("VALKKAA tunnus TOST velat MUT VAA 1, 1 JA NIINKO JÄRJESTYKSES tunnus ALAS;"),
         "SELECT \"tunnus\" FROM \"velat\" ORDER BY \"tunnus\" DESC LIMIT 1, 1"
@@ -70,9 +85,15 @@ fn acceptance_cases_from_section_10() {
         "SELECT count(*) FROM \"velat\" HAVING count(*) > 2"
     );
     assert_eq!(
-        translate("YRITÄ PERKELE 'Hups'; JOS KUSEE PERKELE; HOMMA SELVÄ;", None).unwrap(),
+        translate(
+            "YRITÄ PERKELE 'Hups'; JOS KUSEE PERKELE; HOMMA SELVÄ;",
+            None
+        )
+        .unwrap(),
         vec![Step::Try {
-            body: vec![Step::Raise { message: Some("'Hups'".to_string()) }],
+            body: vec![Step::Raise {
+                message: Some("'Hups'".to_string())
+            }],
             handler: vec![Step::Raise { message: None }],
         }]
     );
@@ -88,26 +109,57 @@ fn section_9_block_becomes_try_with_if_and_notice() {
         None,
     )
     .unwrap();
-    let Step::Try { body, handler } = &steps[0] else { panic!("{steps:?}") };
+    let Step::Try { body, handler } = &steps[0] else {
+        panic!("{steps:?}")
+    };
     assert_eq!(body.len(), 2);
     assert_eq!(
         body[1],
         Step::If {
-            condition: "EXISTS (SELECT * FROM \"velat\" WHERE \"tunnus\" = 1 AND \"määrä\" > 25)".to_string(),
-            then: vec![Step::Raise { message: Some("'Nyt meni yli!'".to_string()) }],
+            condition: "EXISTS (SELECT * FROM \"velat\" WHERE \"tunnus\" = 1 AND \"määrä\" > 25)"
+                .to_string(),
+            then: vec![Step::Raise {
+                message: Some("'Nyt meni yli!'".to_string())
+            }],
             otherwise: vec![],
         }
     );
-    assert_eq!(handler, &vec![Step::Message { level: Level::Notice, message: "'Peruttiin koko säätö.'".to_string() }]);
+    assert_eq!(
+        handler,
+        &vec![Step::Message {
+            level: Level::Notice,
+            message: "'Peruttiin koko säätö.'".to_string()
+        }]
+    );
 }
 
 #[test]
 fn case_insensitive_distinct_moves_limit_to_the_browser() {
     let steps = translate("VALKKAA NIINKU nimi TOST käyttäjät MUT VAA 2, 5;", None).unwrap();
-    let Step::Sql { statements, unique_rows, .. } = &steps[0] else { panic!() };
-    assert_eq!(statements, &vec!["SELECT \"nimi\" FROM \"käyttäjät\"".to_string()]);
-    assert_eq!(unique_rows, &Some(UniqueRows { ignore_case: true, offset: 2, limit: Some(5) }));
-    assert_eq!(one("VALKKAA x TOST (VALKKAA NIINKU VITTU nimi TOST t) NIINKU s;"), "SELECT \"x\" FROM (SELECT DISTINCT \"nimi\" FROM \"t\") AS \"s\"");
+    let Step::Sql {
+        statements,
+        unique_rows,
+        ..
+    } = &steps[0]
+    else {
+        panic!()
+    };
+    assert_eq!(
+        statements,
+        &vec!["SELECT \"nimi\" FROM \"käyttäjät\"".to_string()]
+    );
+    assert_eq!(
+        unique_rows,
+        &Some(UniqueRows {
+            ignore_case: true,
+            offset: 2,
+            limit: Some(5)
+        })
+    );
+    assert_eq!(
+        one("VALKKAA x TOST (VALKKAA NIINKU VITTU nimi TOST t) NIINKU s;"),
+        "SELECT \"x\" FROM (SELECT DISTINCT \"nimi\" FROM \"t\") AS \"s\""
+    );
     assert!(error("VALKKAA x TOST (VALKKAA NIINKU nimi TOST t) NIINKU s;").contains("outermost"));
 }
 
@@ -121,7 +173,10 @@ fn delete_and_update_with_order_and_limit_go_through_rowid() {
         one("VAIHA velat PISTÄ maksettu = JOO MUT VAA 1 JA NÄYTÄ VIEL tunnus;"),
         "UPDATE \"velat\" SET \"maksettu\" = 1 WHERE rowid IN (SELECT rowid FROM \"velat\" LIMIT 1) RETURNING \"tunnus\""
     );
-    assert_eq!(one("VIE TOST velat TIETSÄ MISS maksettu ON NIINKU JOO;"), "DELETE FROM \"velat\" WHERE \"maksettu\" = 1");
+    assert_eq!(
+        one("VIE TOST velat TIETSÄ MISS maksettu ON NIINKU JOO;"),
+        "DELETE FROM \"velat\" WHERE \"maksettu\" = 1"
+    );
 }
 
 #[test]
@@ -146,14 +201,22 @@ fn effects_tell_reads_writes_and_deletes_apart() {
     assert_eq!(effect("VIE TOST t;"), Effect::Delete);
     assert_eq!(effect("HEIVAA TAULU t VITTUUN;"), Effect::Delete);
     assert_eq!(effect("VEDÄ TAULU t TYHJÄX;"), Effect::Delete);
-    assert_eq!(effect("KORJAA t TOTANOIN LAIT NIINKU a VITTUU;"), Effect::Delete);
-    assert_eq!(effect("YRITÄ VIE TOST t; JOS KUSEE OHO 'x'; HOMMA SELVÄ;"), Effect::Delete);
+    assert_eq!(
+        effect("KORJAA t TOTANOIN LAIT NIINKU a VITTUU;"),
+        Effect::Delete
+    );
+    assert_eq!(
+        effect("YRITÄ VIE TOST t; JOS KUSEE OHO 'x'; HOMMA SELVÄ;"),
+        Effect::Delete
+    );
 }
 
 #[test]
 fn now_is_fixed_when_the_caller_gives_a_time() {
     let steps = translate("VALKKAA NYT();", Some("2026-12-16 12:00:00")).unwrap();
-    let Step::Sql { statements, .. } = &steps[0] else { panic!() };
+    let Step::Sql { statements, .. } = &steps[0] else {
+        panic!()
+    };
     assert_eq!(statements[0], "SELECT '2026-12-16 12:00:00'");
 }
 
@@ -179,8 +242,16 @@ fn words_in_strings_comments_and_quoted_names_are_left_alone() {
 fn the_steissi_schema_and_data_translate() {
     let schema = include_str!("../../site/try/steissi.ksql");
     let data = include_str!("../../site/try/steissi-1337.ksql");
-    assert!(translate(schema, None).is_ok(), "{:?}", translate(schema, None).err());
-    assert!(translate(data, None).is_ok(), "{:?}", translate(data, None).err());
+    assert!(
+        translate(schema, None).is_ok(),
+        "{:?}",
+        translate(schema, None).err()
+    );
+    assert!(
+        translate(data, None).is_ok(),
+        "{:?}",
+        translate(data, None).err()
+    );
 }
 
 #[test]
@@ -196,14 +267,30 @@ fn changed_tables_lists_every_write_with_its_table() {
         changes("YRITÄ VIE TOST asukkaat; JOS KUSEE OHO 'x'; HOMMA SELVÄ;"),
         vec![(Action::Delete, Some("asukkaat".to_string()))]
     );
-    assert_eq!(changes("DUUNAA TAULU uusi (a NUMERO);"), vec![(Action::Create, Some("uusi".to_string()))]);
-    assert_eq!(changes("KORJAA alkot TOTANOIN LAIT NIINKU b NUMERO;"), vec![(Action::Alter, Some("alkot".to_string()))]);
+    assert_eq!(
+        changes("DUUNAA TAULU uusi (a NUMERO);"),
+        vec![(Action::Create, Some("uusi".to_string()))]
+    );
+    assert_eq!(
+        changes("KORJAA alkot TOTANOIN LAIT NIINKU b NUMERO;"),
+        vec![(Action::Alter, Some("alkot".to_string()))]
+    );
 }
 
 #[test]
 fn mina_is_the_owner_given_by_the_caller() {
-    let steps = translate_as("PAA asukkaat (nimi, omistaja) NÄÄ VITUN ('Römpö', MINÄ());", None, Some("abc123")).unwrap();
-    let Step::Sql { statements, .. } = &steps[0] else { panic!() };
-    assert_eq!(statements[0], "INSERT INTO \"asukkaat\" (\"nimi\", \"omistaja\") VALUES ('Römpö', 'abc123')");
+    let steps = translate_as(
+        "PAA asukkaat (nimi, omistaja) NÄÄ VITUN ('Römpö', MINÄ());",
+        None,
+        Some("abc123"),
+    )
+    .unwrap();
+    let Step::Sql { statements, .. } = &steps[0] else {
+        panic!()
+    };
+    assert_eq!(
+        statements[0],
+        "INSERT INTO \"asukkaat\" (\"nimi\", \"omistaja\") VALUES ('Römpö', 'abc123')"
+    );
     assert_eq!(one("VALKKAA MINÄ();"), "SELECT NULL");
 }

@@ -17,14 +17,18 @@ pub fn refusal(changes: &[(Action, Option<String>)], writer: bool) -> Option<&'s
     if writer {
         return None;
     }
-    let allowed = changes.iter().all(|(action, table)| visitor_may(*action, table.as_deref()));
+    let allowed = changes
+        .iter()
+        .all(|(action, table)| visitor_may(*action, table.as_deref()));
     (!allowed).then_some(
         "Ei lupaa: vieraat saa vaan sen mitä Piikki Pro tekee: lisätä ja muuttaa taulua steissin_piikki, ja avata ja sulkea oman piikin taulussa asukkaat. Muuhun tarvii kirjottajan avaimen.",
     )
 }
 
 pub fn visitor_may(action: Action, table: Option<&str>) -> bool {
-    APP_TABLES.iter().any(|(name, actions)| table == Some(*name) && actions.contains(&action))
+    APP_TABLES
+        .iter()
+        .any(|(name, actions)| table == Some(*name) && actions.contains(&action))
 }
 
 pub fn same_secret(expected: &[u8], given: &[u8]) -> bool {
@@ -45,7 +49,10 @@ pub struct Bucket {
 
 impl Bucket {
     pub fn full(burst: f64) -> Self {
-        Bucket { allowance: Allowance::full(burst), last: Instant::now() }
+        Bucket {
+            allowance: Allowance::full(burst),
+            last: Instant::now(),
+        }
     }
 
     pub fn take(&mut self, burst: f64, per_second: f64) -> bool {
@@ -71,7 +78,11 @@ impl Allowance {
     }
 
     pub fn take_after(&mut self, elapsed_seconds: f64, burst: f64, per_second: f64) -> bool {
-        let refill = if elapsed_seconds.is_finite() && elapsed_seconds > 0.0 { elapsed_seconds * per_second } else { 0.0 };
+        let refill = if elapsed_seconds.is_finite() && elapsed_seconds > 0.0 {
+            elapsed_seconds * per_second
+        } else {
+            0.0
+        };
         self.value = (self.value + refill).min(burst);
         if self.value < 1.0 {
             return false;
@@ -82,17 +93,23 @@ impl Allowance {
 }
 
 pub fn stun_binding_reply(request: &[u8], from: SocketAddr) -> Option<Vec<u8>> {
-    if request.len() < 20 || request[0..2] != [0x00, 0x01] || request[4..8] != STUN_MAGIC.to_be_bytes() {
+    if request.len() < 20
+        || request[0..2] != [0x00, 0x01]
+        || request[4..8] != STUN_MAGIC.to_be_bytes()
+    {
         return None;
     }
     let body_len = u16::from_be_bytes([request[2], request[3]]) as usize;
-    if body_len % 4 != 0 || 20 + body_len != request.len() {
+    if !body_len.is_multiple_of(4) || 20 + body_len != request.len() {
         return None;
     }
     let transaction = &request[8..20];
     let port = from.port() ^ (STUN_MAGIC >> 16) as u16;
     let ip = match from.ip() {
-        IpAddr::V6(v6) => v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(IpAddr::V6(v6)),
+        IpAddr::V6(v6) => v6
+            .to_ipv4_mapped()
+            .map(IpAddr::V4)
+            .unwrap_or(IpAddr::V6(v6)),
         v4 => v4,
     };
     let mut value = vec![0x00];
@@ -139,7 +156,10 @@ mod tests {
         let port = u16::from_be_bytes([reply[26], reply[27]]) ^ (STUN_MAGIC >> 16) as u16;
         let ip = u32::from_be_bytes([reply[28], reply[29], reply[30], reply[31]]) ^ STUN_MAGIC;
         assert_eq!(port, 54321);
-        assert_eq!(std::net::Ipv4Addr::from(ip), std::net::Ipv4Addr::new(203, 0, 113, 5));
+        assert_eq!(
+            std::net::Ipv4Addr::from(ip),
+            std::net::Ipv4Addr::new(203, 0, 113, 5)
+        );
     }
 
     #[test]
@@ -159,9 +179,22 @@ mod tests {
         assert_eq!(refusal(&insert("asukkaat"), false), None);
         assert!(refusal(&[(Action::Update, Some("asukkaat".to_string()))], false).is_some());
         assert!(refusal(&insert("mestat"), false).is_some());
-        assert!(refusal(&[(Action::Delete, Some("steissin_piikki".to_string()))], false).is_some());
-        assert_eq!(refusal(&[(Action::Delete, Some("asukkaat".to_string()))], false), None);
-        assert_eq!(refusal(&[(Action::Delete, Some("steissin_piikki".to_string()))], true), None);
+        assert!(refusal(
+            &[(Action::Delete, Some("steissin_piikki".to_string()))],
+            false
+        )
+        .is_some());
+        assert_eq!(
+            refusal(&[(Action::Delete, Some("asukkaat".to_string()))], false),
+            None
+        );
+        assert_eq!(
+            refusal(
+                &[(Action::Delete, Some("steissin_piikki".to_string()))],
+                true
+            ),
+            None
+        );
         assert!(refusal(&[], true).is_some());
     }
 
@@ -193,8 +226,14 @@ mod proofs {
         Action::Truncate,
         Action::Rename,
     ];
-    const TABLES: [Option<&str>; 6] =
-        [None, Some("steissin_piikki"), Some("asukkaat"), Some("mestat"), Some("korso_tekija"), Some("alkot")];
+    const TABLES: [Option<&str>; 6] = [
+        None,
+        Some("steissin_piikki"),
+        Some("asukkaat"),
+        Some("mestat"),
+        Some("korso_tekija"),
+        Some("alkot"),
+    ];
 
     #[kani::proof]
     #[kani::unwind(17)]
@@ -203,7 +242,8 @@ mod proofs {
             for table in TABLES {
                 let expected = matches!(
                     (action, table),
-                    (Action::Insert | Action::Update, Some("steissin_piikki")) | (Action::Insert | Action::Delete, Some("asukkaat"))
+                    (Action::Insert | Action::Update, Some("steissin_piikki"))
+                        | (Action::Insert | Action::Delete, Some("asukkaat"))
                 );
                 assert_eq!(visitor_may(action, table), expected);
             }
@@ -216,7 +256,10 @@ mod proofs {
         let expected: [u8; 4] = kani::any();
         let given: [u8; 4] = kani::any();
         let given_len: usize = kani::any_where(|n: &usize| *n <= 4);
-        assert_eq!(same_secret(&expected, &given[..given_len]), expected[..] == given[..given_len]);
+        assert_eq!(
+            same_secret(&expected, &given[..given_len]),
+            expected[..] == given[..given_len]
+        );
     }
 
     #[kani::proof]
@@ -240,7 +283,10 @@ mod proofs {
         let len: usize = kani::any_where(|n: &usize| *n <= 28);
         let bytes: [u8; 28] = kani::any();
         let request = &bytes[..len];
-        let from = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::from(kani::any::<u32>()), kani::any()));
+        let from = SocketAddr::V4(SocketAddrV4::new(
+            Ipv4Addr::from(kani::any::<u32>()),
+            kani::any(),
+        ));
         if let Some(reply) = stun_binding_reply(request, from) {
             assert!(request.len() >= 20);
             assert_eq!(&request[0..2], &[0x00, 0x01]);

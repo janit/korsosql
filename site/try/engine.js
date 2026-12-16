@@ -255,7 +255,7 @@ export class App {
   }
 
   receiveOp(op) {
-    if (op.epoch !== this.seed.epoch || op.seq <= this.applied) {
+    if (op.epoch !== this.seed.epoch || !Number.isInteger(op.seq) || op.seq <= this.applied || op.seq > this.applied + MAX_PENDING_OPS) {
       return;
     }
     this.pendingOps.set(op.seq, op);
@@ -582,3 +582,5 @@ export function setStatus(text, mood = "") {
   status.textContent = text;
   status.dataset.mood = mood;
 }
+
+const MAX_PENDING_OPS = 10000;

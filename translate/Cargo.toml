@@ -1,6 +1,6 @@
 [package]
 name = "korsosql-translate"
-version = "4.20.0"
+version = "13.3.7"
 edition = "2021"
 description = "Translate KorsoSQL into SQLite SQL"
 publish = false

@@ -28,9 +28,18 @@ pub enum Literal {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Statement {
-    Helvata { value: Expression, line: usize },
-    VoeRahma { line: usize },
-    Nimittain { subject: Expression, arms: Vec<Arm>, line: usize },
+    Helvata {
+        value: Expression,
+        line: usize,
+    },
+    VoeRahma {
+        line: usize,
+    },
+    Nimittain {
+        subject: Expression,
+        arms: Vec<Arm>,
+        line: usize,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -69,13 +78,20 @@ pub struct SpedeError {
 
 pub fn run_spedescript(source: &str) -> Result<SpedeRun, SpedeError> {
     let program = parse_spedescript(source)?;
-    let mut machine = Machine { program: &program, output: String::new() };
+    let mut machine = Machine {
+        program: &program,
+        output: String::new(),
+    };
     let exit_code = match machine.statements(&program.main)? {
         Flow::Exit(code) => code,
         Flow::Next | Flow::Break => 0,
     };
     let output = machine.output;
-    Ok(SpedeRun { program, output, exit_code })
+    Ok(SpedeRun {
+        program,
+        output,
+        exit_code,
+    })
 }
 
 pub fn parse_spedescript(source: &str) -> Result<Program, SpedeError> {
@@ -104,7 +120,10 @@ fn tokenize(source: &str) -> Result<Vec<(Token, usize)>, SpedeError> {
         let text = raw_line.trim();
         if text.starts_with('#') {
             if text != "#include \"spedescriptlib.hpp\"" || included {
-                return Err(error(line, "ainoo sallittu rivi #-merkillä on #include \"spedescriptlib.hpp\""));
+                return Err(error(
+                    line,
+                    "ainoo sallittu rivi #-merkillä on #include \"spedescriptlib.hpp\"",
+                ));
             }
             included = true;
             continue;
@@ -125,14 +144,18 @@ fn tokenize(source: &str) -> Result<Vec<(Token, usize)>, SpedeError> {
                 let (text, next) = string_literal(&chars, i + 1, line)?;
                 tokens.push((Token::Text(text), line));
                 i = next;
-            } else if c.is_ascii_digit() || (c == '-' && chars.get(i + 1).is_some_and(|d| d.is_ascii_digit())) {
+            } else if c.is_ascii_digit()
+                || (c == '-' && chars.get(i + 1).is_some_and(|d| d.is_ascii_digit()))
+            {
                 let start = i;
                 i += 1;
                 while i < chars.len() && chars[i].is_ascii_digit() {
                     i += 1;
                 }
                 let digits: String = chars[start..i].iter().collect();
-                let value = digits.parse::<i64>().map_err(|_| error(line, "luku on liian iso"))?;
+                let value = digits
+                    .parse::<i64>()
+                    .map_err(|_| error(line, "luku on liian iso"))?;
                 tokens.push((Token::Int(value), line));
             } else if c.is_ascii_alphabetic() || c == '_' {
                 let start = i;
@@ -146,12 +169,19 @@ fn tokenize(source: &str) -> Result<Vec<(Token, usize)>, SpedeError> {
         }
     }
     if !included {
-        return Err(error(1, "ohjelmasta puuttuu #include \"spedescriptlib.hpp\""));
+        return Err(error(
+            1,
+            "ohjelmasta puuttuu #include \"spedescriptlib.hpp\"",
+        ));
     }
     Ok(tokens)
 }
 
-fn string_literal(chars: &[char], mut i: usize, line: usize) -> Result<(String, usize), SpedeError> {
+fn string_literal(
+    chars: &[char],
+    mut i: usize,
+    line: usize,
+) -> Result<(String, usize), SpedeError> {
     let mut text = String::new();
     while i < chars.len() {
         match chars[i] {
@@ -177,7 +207,10 @@ fn string_literal(chars: &[char], mut i: usize, line: usize) -> Result<(String, 
 }
 
 fn error(line: usize, message: &str) -> SpedeError {
-    SpedeError { message: message.to_string(), line }
+    SpedeError {
+        message: message.to_string(),
+        line,
+    }
 }
 
 struct Parser {
@@ -204,7 +237,10 @@ impl Parser {
             }
             let declaration = self.declaration()?;
             if declarations.iter().any(|d| d.name == declaration.name) {
-                return Err(error(declaration.line, &format!("{} on jo määritelty", declaration.name)));
+                return Err(error(
+                    declaration.line,
+                    &format!("{} on jo määritelty", declaration.name),
+                ));
             }
             declarations.push(declaration);
         }
@@ -242,7 +278,10 @@ impl Parser {
             if self.pos >= self.tokens.len() {
                 return Err(self.error_here("lohko jää auki: eheheh puuttuu"));
             }
-            if self.at_word("eheheh") || self.at_word("suattaapi_olla_etta") || self.at_word("vuan_suattaapi_olla") {
+            if self.at_word("eheheh")
+                || self.at_word("suattaapi_olla_etta")
+                || self.at_word("vuan_suattaapi_olla")
+            {
                 return Ok(statements);
             }
             statements.push(self.statement(depth, in_switch)?);
@@ -280,7 +319,11 @@ impl Parser {
         loop {
             if self.at_word("eheheh") {
                 self.pos += 1;
-                return Ok(Statement::Nimittain { subject, arms, line });
+                return Ok(Statement::Nimittain {
+                    subject,
+                    arms,
+                    line,
+                });
             }
             let label = if self.at_word("suattaapi_olla_etta") {
                 self.pos += 1;
@@ -290,8 +333,13 @@ impl Parser {
                     _ => return Err(self.error_here("suattaapi_olla_etta tarvii luvun")),
                 };
                 self.expect(Token::Close)?;
-                if arms.iter().any(|a| a.label == Label::SuattaapiOllaEtta(value)) {
-                    return Err(self.error_here(&format!("suattaapi_olla_etta ({value}) on jo käytetty")));
+                if arms
+                    .iter()
+                    .any(|a| a.label == Label::SuattaapiOllaEtta(value))
+                {
+                    return Err(
+                        self.error_here(&format!("suattaapi_olla_etta ({value}) on jo käytetty"))
+                    );
                 }
                 Label::SuattaapiOllaEtta(value)
             } else if self.at_word("vuan_suattaapi_olla") {
@@ -301,7 +349,9 @@ impl Parser {
                 }
                 Label::VuanSuattaapiOlla
             } else {
-                return Err(self.error_here("nimittain-lohkossa pitää olla suattaapi_olla_etta tai vuan_suattaapi_olla"));
+                return Err(self.error_here(
+                    "nimittain-lohkossa pitää olla suattaapi_olla_etta tai vuan_suattaapi_olla",
+                ));
             };
             let body = self.statements(depth, true)?;
             arms.push(Arm { label, body });
@@ -325,7 +375,11 @@ impl Parser {
     }
 
     fn next_token(&mut self) -> Result<Token, SpedeError> {
-        let token = self.tokens.get(self.pos).map(|(t, _)| t.clone()).ok_or_else(|| self.error_here("ohjelma loppuu kesken"))?;
+        let token = self
+            .tokens
+            .get(self.pos)
+            .map(|(t, _)| t.clone())
+            .ok_or_else(|| self.error_here("ohjelma loppuu kesken"))?;
         self.pos += 1;
         Ok(token)
     }
@@ -335,7 +389,11 @@ impl Parser {
             self.pos += 1;
             return Ok(());
         }
-        Err(self.error_here(if wanted == Token::Open { "odotin (" } else { "odotin )" }))
+        Err(self.error_here(if wanted == Token::Open {
+            "odotin ("
+        } else {
+            "odotin )"
+        }))
     }
 
     fn expect_word(&mut self, word: &str) -> Result<(), SpedeError> {
@@ -358,7 +416,10 @@ impl Parser {
     }
 
     fn line(&self) -> usize {
-        self.tokens.get(self.pos).or_else(|| self.tokens.last()).map_or(1, |(_, line)| *line)
+        self.tokens
+            .get(self.pos)
+            .or_else(|| self.tokens.last())
+            .map_or(1, |(_, line)| *line)
     }
 
     fn error_here(&self, message: &str) -> SpedeError {
@@ -373,7 +434,11 @@ fn check_names(statements: &[Statement], declarations: &[Declaration]) -> Result
                 declared_type(value, declarations, *line)?;
             }
             Statement::VoeRahma { .. } => {}
-            Statement::Nimittain { subject, arms, line } => {
+            Statement::Nimittain {
+                subject,
+                arms,
+                line,
+            } => {
                 if declared_type(subject, declarations, *line)? != ValueType::Number {
                     return Err(error(*line, "nimittain tarvii luvun"));
                 }
@@ -392,13 +457,23 @@ enum ValueType {
     Text,
 }
 
-fn declared_type(expression: &Expression, declarations: &[Declaration], line: usize) -> Result<ValueType, SpedeError> {
+fn declared_type(
+    expression: &Expression,
+    declarations: &[Declaration],
+    line: usize,
+) -> Result<ValueType, SpedeError> {
     match expression {
         Expression::Number(_) => Ok(ValueType::Number),
         Expression::Text(_) => Ok(ValueType::Text),
         Expression::Variable(name) => match declarations.iter().find(|d| d.name == *name) {
-            Some(Declaration { value: Literal::Suottaapi(_), .. }) => Ok(ValueType::Number),
-            Some(Declaration { value: Literal::Suattaapi(_), .. }) => Ok(ValueType::Text),
+            Some(Declaration {
+                value: Literal::Suottaapi(_),
+                ..
+            }) => Ok(ValueType::Number),
+            Some(Declaration {
+                value: Literal::Suattaapi(_),
+                ..
+            }) => Ok(ValueType::Text),
             None => Err(error(line, &format!("muuttujaa {name} ei oo määritelty"))),
         },
     }
@@ -445,14 +520,21 @@ impl Machine<'_> {
                 self.print(VOE_RAHMA, *line)?;
                 Ok(Flow::Exit(1))
             }
-            Statement::Nimittain { subject, arms, line } => {
+            Statement::Nimittain {
+                subject,
+                arms,
+                line,
+            } => {
                 let Value::Number(subject) = self.evaluate(subject, *line)? else {
                     return Err(error(*line, "nimittain tarvii luvun"));
                 };
                 let start = arms
                     .iter()
                     .position(|a| a.label == Label::SuattaapiOllaEtta(subject))
-                    .or_else(|| arms.iter().position(|a| a.label == Label::VuanSuattaapiOlla));
+                    .or_else(|| {
+                        arms.iter()
+                            .position(|a| a.label == Label::VuanSuattaapiOlla)
+                    });
                 let Some(start) = start else {
                     return Ok(Flow::Next);
                 };
@@ -472,11 +554,19 @@ impl Machine<'_> {
         match expression {
             Expression::Number(n) => Ok(Value::Number(*n)),
             Expression::Text(t) => Ok(Value::Text(t.clone())),
-            Expression::Variable(name) => match self.program.declarations.iter().find(|d| d.name == *name) {
-                Some(Declaration { value: Literal::Suottaapi(n), .. }) => Ok(Value::Number(*n)),
-                Some(Declaration { value: Literal::Suattaapi(t), .. }) => Ok(Value::Text(t.clone())),
-                None => Err(error(line, &format!("muuttujaa {name} ei oo määritelty"))),
-            },
+            Expression::Variable(name) => {
+                match self.program.declarations.iter().find(|d| d.name == *name) {
+                    Some(Declaration {
+                        value: Literal::Suottaapi(n),
+                        ..
+                    }) => Ok(Value::Number(*n)),
+                    Some(Declaration {
+                        value: Literal::Suattaapi(t),
+                        ..
+                    }) => Ok(Value::Text(t.clone())),
+                    None => Err(error(line, &format!("muuttujaa {name} ei oo määritelty"))),
+                }
+            }
         }
     }
 
@@ -516,7 +606,10 @@ mod proofs {
         match kani::any_where(|n: &u8| *n < 4) {
             0 => Vec::new(),
             1 => vec![Statement::VoeRahma { line: 1 }],
-            choice => vec![Statement::Helvata { value: Expression::Text(TEXTS[(choice - 2) as usize].to_string()), line: 1 }],
+            choice => vec![Statement::Helvata {
+                value: Expression::Text(TEXTS[(choice - 2) as usize].to_string()),
+                line: 1,
+            }],
         }
     }
 
@@ -530,10 +623,17 @@ mod proofs {
                 Label::VuanSuattaapiOlla
             } else {
                 let value: i64 = kani::any_where(|n: &i64| (0..4).contains(n));
-                kani::assume(!arms.iter().any(|a: &Arm| a.label == Label::SuattaapiOllaEtta(value)));
+                kani::assume(
+                    !arms
+                        .iter()
+                        .any(|a: &Arm| a.label == Label::SuattaapiOllaEtta(value)),
+                );
                 Label::SuattaapiOllaEtta(value)
             };
-            arms.push(Arm { label, body: any_body() });
+            arms.push(Arm {
+                label,
+                body: any_body(),
+            });
         }
         (subject, arms)
     }
@@ -541,10 +641,20 @@ mod proofs {
     fn run(subject: i64, arms: &[Arm]) -> (String, i32) {
         let program = Program {
             declarations: Vec::new(),
-            main: vec![Statement::Nimittain { subject: Expression::Number(subject), arms: arms.to_vec(), line: 1 }],
+            main: vec![Statement::Nimittain {
+                subject: Expression::Number(subject),
+                arms: arms.to_vec(),
+                line: 1,
+            }],
         };
-        let mut machine = Machine { program: &program, output: String::new() };
-        let exit = match machine.statements(&program.main).expect("small programs run") {
+        let mut machine = Machine {
+            program: &program,
+            output: String::new(),
+        };
+        let exit = match machine
+            .statements(&program.main)
+            .expect("small programs run")
+        {
             Flow::Exit(code) => code,
             Flow::Next | Flow::Break => 0,
         };
@@ -560,7 +670,10 @@ mod proofs {
         let start = arms
             .iter()
             .position(|a| a.label == Label::SuattaapiOllaEtta(subject))
-            .or_else(|| arms.iter().position(|a| a.label == Label::VuanSuattaapiOlla));
+            .or_else(|| {
+                arms.iter()
+                    .position(|a| a.label == Label::VuanSuattaapiOlla)
+            });
         let Some(start) = start else {
             assert!(output.is_empty() && exit == 0);
             return;
@@ -572,7 +685,10 @@ mod proofs {
                 assert_eq!(output, "Voe rähmä\n");
                 assert_eq!(exit, 1);
             }
-            Some(Statement::Helvata { value: Expression::Text(text), .. }) => {
+            Some(Statement::Helvata {
+                value: Expression::Text(text),
+                ..
+            }) => {
                 let mut expected = text.clone();
                 expected.push('\n');
                 assert_eq!(output, expected);

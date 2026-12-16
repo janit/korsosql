@@ -47,8 +47,8 @@ struct Lexer<'a> {
 }
 
 const SYMBOLS: [&str; 26] = [
-    "->>", "->", "<=", ">=", "<>", "!=", "==", "||", "<<", ">>", "(", ")", ",", ";", ".", "+",
-    "-", "*", "/", "%", "<", ">", "=", "&", "|", "~",
+    "->>", "->", "<=", ">=", "<>", "!=", "==", "||", "<<", ">>", "(", ")", ",", ";", ".", "+", "-",
+    "*", "/", "%", "<", ">", "=", "&", "|", "~",
 ];
 
 impl Lexer<'_> {
@@ -64,7 +64,9 @@ impl Lexer<'_> {
                 self.quoted(Kind::Text, '\'', "a string")?;
             } else if c == '"' {
                 self.quoted(Kind::QuotedName, '"', "a quoted name")?;
-            } else if c.is_ascii_digit() || (c == '.' && self.peek(1).is_some_and(|n| n.is_ascii_digit())) {
+            } else if c.is_ascii_digit()
+                || (c == '.' && self.peek(1).is_some_and(|n| n.is_ascii_digit()))
+            {
                 self.number();
             } else if c.is_alphabetic() || c == '_' {
                 self.word();
@@ -82,7 +84,9 @@ impl Lexer<'_> {
     }
 
     fn offset(&self) -> usize {
-        self.chars.get(self.index).map_or(self.source.len(), |(o, _)| *o)
+        self.chars
+            .get(self.index)
+            .map_or(self.source.len(), |(o, _)| *o)
     }
 
     fn advance(&mut self) {
@@ -112,7 +116,13 @@ impl Lexer<'_> {
         self.advance();
         loop {
             match self.peek(0) {
-                None => return Err(Error::at(line, column, "comment /* is never closed with */")),
+                None => {
+                    return Err(Error::at(
+                        line,
+                        column,
+                        "comment /* is never closed with */",
+                    ))
+                }
                 Some('*') if self.peek(1) == Some('/') => {
                     self.advance();
                     self.advance();
@@ -129,7 +139,13 @@ impl Lexer<'_> {
         let mut value = String::new();
         loop {
             match self.peek(0) {
-                None => return Err(Error::at(line, column, &format!("{what} is never closed with {quote}"))),
+                None => {
+                    return Err(Error::at(
+                        line,
+                        column,
+                        &format!("{what} is never closed with {quote}"),
+                    ))
+                }
                 Some(c) if c == quote && self.peek(1) == Some(quote) => {
                     value.push(quote);
                     self.advance();
@@ -147,7 +163,11 @@ impl Lexer<'_> {
         }
         let end = self.offset();
         let text = self.source[start..end].to_string();
-        let key = if kind == Kind::QuotedName { value } else { String::new() };
+        let key = if kind == Kind::QuotedName {
+            value
+        } else {
+            String::new()
+        };
         self.push(kind, text, key, start, end, line, column);
         Ok(())
     }
@@ -157,9 +177,9 @@ impl Lexer<'_> {
         while self.peek(0).is_some_and(|c| c.is_ascii_digit()) {
             self.advance();
         }
-        if self.peek(0) == Some('.') && self.peek(1).is_some_and(|c| c.is_ascii_digit()) {
-            self.advance();
-        } else if self.peek(0) == Some('.') && start == self.offset() {
+        if self.peek(0) == Some('.')
+            && (self.peek(1).is_some_and(|c| c.is_ascii_digit()) || start == self.offset())
+        {
             self.advance();
         }
         while self.peek(0).is_some_and(|c| c.is_ascii_digit()) {
@@ -167,7 +187,8 @@ impl Lexer<'_> {
         }
         if matches!(self.peek(0), Some('e' | 'E'))
             && (self.peek(1).is_some_and(|c| c.is_ascii_digit())
-                || (matches!(self.peek(1), Some('+' | '-')) && self.peek(2).is_some_and(|c| c.is_ascii_digit())))
+                || (matches!(self.peek(1), Some('+' | '-'))
+                    && self.peek(2).is_some_and(|c| c.is_ascii_digit())))
         {
             self.advance();
             self.advance();
@@ -198,16 +219,34 @@ impl Lexer<'_> {
         let (start, line, column) = (self.offset(), self.line, self.column);
         let first = self.peek(0).unwrap_or('?');
         self.advance();
-        let belongs = |c: char| if first == '?' { c.is_ascii_digit() } else { c.is_alphanumeric() || c == '_' };
+        let belongs = |c: char| {
+            if first == '?' {
+                c.is_ascii_digit()
+            } else {
+                c.is_alphanumeric() || c == '_'
+            }
+        };
         while self.peek(0).is_some_and(belongs) {
             self.advance();
         }
         let end = self.offset();
         if first != '?' && end - start == 1 {
-            return Err(Error::at(line, column, &format!("parameter {first} needs a name")));
+            return Err(Error::at(
+                line,
+                column,
+                &format!("parameter {first} needs a name"),
+            ));
         }
         let text = self.source[start..end].to_string();
-        self.push(Kind::Parameter, text, String::new(), start, end, line, column);
+        self.push(
+            Kind::Parameter,
+            text,
+            String::new(),
+            start,
+            end,
+            line,
+            column,
+        );
         Ok(())
     }
 
@@ -216,19 +255,48 @@ impl Lexer<'_> {
         let rest = &self.source[start..];
         let Some(symbol) = SYMBOLS.iter().find(|s| rest.starts_with(**s)) else {
             let c = self.peek(0).unwrap_or(' ');
-            return Err(Error::at(line, column, &format!("unexpected character {c}")));
+            return Err(Error::at(
+                line,
+                column,
+                &format!("unexpected character {c}"),
+            ));
         };
         for _ in symbol.chars() {
             self.advance();
         }
         let end = self.offset();
-        self.push(Kind::Symbol, symbol.to_string(), symbol.to_string(), start, end, line, column);
+        self.push(
+            Kind::Symbol,
+            symbol.to_string(),
+            symbol.to_string(),
+            start,
+            end,
+            line,
+            column,
+        );
         Ok(())
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn push(&mut self, kind: Kind, text: String, key: String, start: usize, end: usize, line: usize, column: usize) {
-        self.tokens.push(Token { kind, text, key, start, end, line, column });
+    fn push(
+        &mut self,
+        kind: Kind,
+        text: String,
+        key: String,
+        start: usize,
+        end: usize,
+        line: usize,
+        column: usize,
+    ) {
+        self.tokens.push(Token {
+            kind,
+            text,
+            key,
+            start,
+            end,
+            line,
+            column,
+        });
     }
 }
 

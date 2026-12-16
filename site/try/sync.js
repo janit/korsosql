@@ -148,6 +148,13 @@ export class Sync {
   }
 
   async onOp(op, fromPeer) {
+    if (!isWellFormedOp(op)) {
+      if (fromPeer) {
+        fromPeer.rejected++;
+        this.render();
+      }
+      return;
+    }
     if (op.epoch !== this.epoch || this.ops.has(op.seq)) {
       return;
     }
@@ -426,4 +433,25 @@ function sessionSecret() {
     localStorage.setItem("korsosql-session", secret);
   }
   return secret;
+}
+
+const MAX_SEQ = 100000;
+const MAX_KORSO_LENGTH = 8192;
+
+function isWellFormedOp(op) {
+  return (
+    op !== null &&
+    typeof op === "object" &&
+    Number.isInteger(op.seq) &&
+    op.seq >= 1 &&
+    op.seq <= MAX_SEQ &&
+    typeof op.epoch === "string" &&
+    typeof op.time === "string" &&
+    typeof op.author === "string" &&
+    typeof op.owner === "string" &&
+    typeof op.writer === "boolean" &&
+    typeof op.korso === "string" &&
+    op.korso.length <= MAX_KORSO_LENGTH &&
+    typeof op.signature === "string"
+  );
 }

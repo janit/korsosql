@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -32,12 +33,15 @@ use tower_http::set_header::SetResponseHeaderLayer;
 static SITE: Dir = include_dir!("$CARGO_MANIFEST_DIR/../_site");
 
 const MAX_CHANGE_BYTES: usize = 8 * 1024;
-const MAX_LOG_BYTES: usize = 4 * 1024 * 1024;
+const MAX_LOG_BYTES: usize = 1024 * 1024;
+const MAX_LOGGED_CHANGE_BYTES: usize = 3 * MAX_CHANGE_BYTES;
+const MAX_QUEUED_BYTES_PER_CLIENT: usize = 2 * 1024 * 1024;
+const MAX_QUEUED_BYTES: usize = 32 * 1024 * 1024;
 const MAX_SIGNAL_BYTES: usize = 16 * 1024;
 const MAX_MESSAGE_BYTES: usize = 32 * 1024;
-const MAX_CLIENTS: usize = 1000;
+const MAX_CLIENTS: usize = 200;
 const MAX_CLIENTS_PER_NETWORK: usize = 16;
-const OUTBOX_MESSAGES: usize = 512;
+const OUTBOX_MESSAGES: usize = 256;
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 const BOOTSTRAP_PEERS: usize = 4;
 const SUBMIT_BURST: f64 = 10.0;
@@ -48,28 +52,205 @@ const STUN_BURST: f64 = 600.0;
 const STUN_REPLIES_PER_SECOND: f64 = 300.0;
 
 const FIRST_NAMES: &[&str] = &[
-    "Aino", "Aleksi", "Anna", "Antero", "Anneli", "Antti", "Ari", "Arja", "Arto", "Eija", "Eino", "Eila", "Elina",
-    "Emilia", "Erkki", "Esa", "Eveliina", "Hanna", "Hannu", "Harri", "Heikki", "Heli", "Helmi", "Hilkka", "Ilkka",
-    "Irma", "Jaana", "Jani", "Janne", "Jari", "Jarmo", "Jenni", "Joni", "Jonna", "Jorma", "Jouni", "Juha", "Juho",
-    "Jukka", "Jussi", "Kaarina", "Kai", "Kaija", "Kalevi", "Kalle", "Kari", "Katja", "Kimmo", "Kirsi", "Kristiina",
-    "Lahja", "Lasse", "Laura", "Leena", "Liisa", "Lotta", "Maija", "Marika", "Markku", "Marko", "Marja", "Matti",
-    "Merja", "Mika", "Mikko", "Minna", "Mirja", "Niina", "Niko", "Noora", "Olavi", "Oskari", "Outi", "Paavo",
-    "Pasi", "Pekka", "Petri", "Petteri", "Pia", "Pirjo", "Raija", "Raimo", "Reijo", "Riikka", "Riitta", "Risto",
-    "Ritva", "Saara", "Sami", "Sanna", "Sari", "Satu", "Seppo", "Siiri", "Simo", "Sirpa", "Sofia", "Taina",
-    "Tapani", "Tapio", "Tarja", "Teemu", "Terhi", "Timo", "Tiina", "Toni", "Tuomas", "Tuula", "Tuuli", "Ulla",
-    "Unto", "Vappu", "Veikko", "Venla", "Ville", "Väinö", "Ylermi",
+    "Aino",
+    "Aleksi",
+    "Anna",
+    "Antero",
+    "Anneli",
+    "Antti",
+    "Ari",
+    "Arja",
+    "Arto",
+    "Eija",
+    "Eino",
+    "Eila",
+    "Elina",
+    "Emilia",
+    "Erkki",
+    "Esa",
+    "Eveliina",
+    "Hanna",
+    "Hannu",
+    "Harri",
+    "Heikki",
+    "Heli",
+    "Helmi",
+    "Hilkka",
+    "Ilkka",
+    "Irma",
+    "Jaana",
+    "Jani",
+    "Janne",
+    "Jari",
+    "Jarmo",
+    "Jenni",
+    "Joni",
+    "Jonna",
+    "Jorma",
+    "Jouni",
+    "Juha",
+    "Juho",
+    "Jukka",
+    "Jussi",
+    "Kaarina",
+    "Kai",
+    "Kaija",
+    "Kalevi",
+    "Kalle",
+    "Kari",
+    "Katja",
+    "Kimmo",
+    "Kirsi",
+    "Kristiina",
+    "Lahja",
+    "Lasse",
+    "Laura",
+    "Leena",
+    "Liisa",
+    "Lotta",
+    "Maija",
+    "Marika",
+    "Markku",
+    "Marko",
+    "Marja",
+    "Matti",
+    "Merja",
+    "Mika",
+    "Mikko",
+    "Minna",
+    "Mirja",
+    "Niina",
+    "Niko",
+    "Noora",
+    "Olavi",
+    "Oskari",
+    "Outi",
+    "Paavo",
+    "Pasi",
+    "Pekka",
+    "Petri",
+    "Petteri",
+    "Pia",
+    "Pirjo",
+    "Raija",
+    "Raimo",
+    "Reijo",
+    "Riikka",
+    "Riitta",
+    "Risto",
+    "Ritva",
+    "Saara",
+    "Sami",
+    "Sanna",
+    "Sari",
+    "Satu",
+    "Seppo",
+    "Siiri",
+    "Simo",
+    "Sirpa",
+    "Sofia",
+    "Taina",
+    "Tapani",
+    "Tapio",
+    "Tarja",
+    "Teemu",
+    "Terhi",
+    "Timo",
+    "Tiina",
+    "Toni",
+    "Tuomas",
+    "Tuula",
+    "Tuuli",
+    "Ulla",
+    "Unto",
+    "Vappu",
+    "Veikko",
+    "Venla",
+    "Ville",
+    "Väinö",
+    "Ylermi",
 ];
 
 const SURNAMES: &[&str] = &[
-    "Aaltonen", "Ahonen", "Anttila", "Eskola", "Hakala", "Halonen", "Hämäläinen", "Heikkilä", "Heikkinen",
-    "Heinonen", "Hiltunen", "Hirvonen", "Holopainen", "Huttunen", "Hyvönen", "Häkkinen", "Jokinen", "Juntunen",
-    "Järvinen", "Kallio", "Karjalainen", "Kärkkäinen", "Kauppinen", "Kemppainen", "Kettunen", "Kinnunen", "Kivelä",
-    "Koivisto", "Koskinen", "Kurki", "Laaksonen", "Laine", "Lahtinen", "Lappalainen", "Lehtinen", "Lehtonen",
-    "Leinonen", "Leppänen", "Lindholm", "Lindroos", "Manninen", "Mattila", "Miettinen", "Mustonen", "Mäkelä",
-    "Mäkinen", "Niemi", "Nieminen", "Nurmi", "Ojala", "Oksanen", "Partanen", "Pelkonen", "Peltonen", "Pesonen",
-    "Pitkänen", "Pulkkinen", "Rantanen", "Räsänen", "Saarinen", "Salminen", "Salo", "Salonen", "Savolainen",
-    "Seppälä", "Sirola", "Suominen", "Tanskanen", "Tikkanen", "Toivonen", "Turunen", "Tuominen", "Vainio",
-    "Valtonen", "Vartiainen", "Virtanen", "Väisänen", "Ylönen", "Östman",
+    "Aaltonen",
+    "Ahonen",
+    "Anttila",
+    "Eskola",
+    "Hakala",
+    "Halonen",
+    "Hämäläinen",
+    "Heikkilä",
+    "Heikkinen",
+    "Heinonen",
+    "Hiltunen",
+    "Hirvonen",
+    "Holopainen",
+    "Huttunen",
+    "Hyvönen",
+    "Häkkinen",
+    "Jokinen",
+    "Juntunen",
+    "Järvinen",
+    "Kallio",
+    "Karjalainen",
+    "Kärkkäinen",
+    "Kauppinen",
+    "Kemppainen",
+    "Kettunen",
+    "Kinnunen",
+    "Kivelä",
+    "Koivisto",
+    "Koskinen",
+    "Kurki",
+    "Laaksonen",
+    "Laine",
+    "Lahtinen",
+    "Lappalainen",
+    "Lehtinen",
+    "Lehtonen",
+    "Leinonen",
+    "Leppänen",
+    "Lindholm",
+    "Lindroos",
+    "Manninen",
+    "Mattila",
+    "Miettinen",
+    "Mustonen",
+    "Mäkelä",
+    "Mäkinen",
+    "Niemi",
+    "Nieminen",
+    "Nurmi",
+    "Ojala",
+    "Oksanen",
+    "Partanen",
+    "Pelkonen",
+    "Peltonen",
+    "Pesonen",
+    "Pitkänen",
+    "Pulkkinen",
+    "Rantanen",
+    "Räsänen",
+    "Saarinen",
+    "Salminen",
+    "Salo",
+    "Salonen",
+    "Savolainen",
+    "Seppälä",
+    "Sirola",
+    "Suominen",
+    "Tanskanen",
+    "Tikkanen",
+    "Toivonen",
+    "Turunen",
+    "Tuominen",
+    "Vainio",
+    "Valtonen",
+    "Vartiainen",
+    "Virtanen",
+    "Väisänen",
+    "Ylönen",
+    "Östman",
 ];
 
 struct Options {
@@ -86,6 +267,38 @@ struct Options {
 struct Shared {
     options: Options,
     state: Mutex<Inner>,
+    queued: Arc<AtomicUsize>,
+}
+
+#[derive(Clone)]
+struct Mailbox {
+    sender: mpsc::Sender<String>,
+    queued: Arc<AtomicUsize>,
+    total_queued: Arc<AtomicUsize>,
+    kick: Arc<Notify>,
+}
+
+impl Mailbox {
+    fn send(&self, message: String) {
+        let size = message.len();
+        let over_client = self.queued.load(Ordering::Relaxed) + size > MAX_QUEUED_BYTES_PER_CLIENT;
+        let over_total = self.total_queued.load(Ordering::Relaxed) + size > MAX_QUEUED_BYTES;
+        if over_client || over_total {
+            self.kick.notify_one();
+            return;
+        }
+        self.queued.fetch_add(size, Ordering::Relaxed);
+        self.total_queued.fetch_add(size, Ordering::Relaxed);
+        if self.sender.try_send(message).is_err() {
+            self.sent(size);
+            self.kick.notify_one();
+        }
+    }
+
+    fn sent(&self, size: usize) {
+        self.queued.fetch_sub(size, Ordering::Relaxed);
+        self.total_queued.fetch_sub(size, Ordering::Relaxed);
+    }
 }
 
 struct Inner {
@@ -104,8 +317,7 @@ struct Client {
     owner: String,
     group: String,
     writer: bool,
-    outbox: mpsc::Sender<String>,
-    kick: Arc<Notify>,
+    mailbox: Mailbox,
     signals: Bucket,
 }
 
@@ -129,9 +341,19 @@ struct Op {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Incoming {
-    Hello { token: Option<String>, session: Option<String>, name: Option<String> },
-    Submit { request: u64, korso: String },
-    Signal { to: String, data: serde_json::Value },
+    Hello {
+        token: Option<String>,
+        session: Option<String>,
+        name: Option<String>,
+    },
+    Submit {
+        request: u64,
+        korso: String,
+    },
+    Signal {
+        to: String,
+        data: serde_json::Value,
+    },
 }
 
 #[tokio::main]
@@ -154,13 +376,16 @@ async fn main() {
             networks: HashMap::new(),
             connections: 0,
         }),
+        queued: Arc::new(AtomicUsize::new(0)),
     });
     tokio::spawn(nightly_reset(shared.clone()));
     if let Some(stun_bind) = shared.options.stun_bind {
-        let socket = tokio::net::UdpSocket::bind(stun_bind).await.unwrap_or_else(|e| {
-            eprintln!("korsosql-server: can't listen for STUN on {stun_bind}: {e}");
-            std::process::exit(2);
-        });
+        let socket = tokio::net::UdpSocket::bind(stun_bind)
+            .await
+            .unwrap_or_else(|e| {
+                eprintln!("korsosql-server: can't listen for STUN on {stun_bind}: {e}");
+                std::process::exit(2);
+            });
         println!("korsosql-server answering STUN on udp://{stun_bind}");
         tokio::spawn(stun_server(socket));
     }
@@ -188,17 +413,22 @@ async fn main() {
             HeaderValue::from_static("nosniff"),
         ))
         .with_state(shared);
-    let listener = tokio::net::TcpListener::bind(bind).await.unwrap_or_else(|e| {
-        eprintln!("korsosql-server: can't listen on {bind}: {e}");
-        std::process::exit(2);
-    });
-    println!("korsosql-server listening on http://{bind}");
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
+    let listener = tokio::net::TcpListener::bind(bind)
         .await
-        .expect("server failed");
+        .unwrap_or_else(|e| {
+            eprintln!("korsosql-server: can't listen on {bind}: {e}");
+            std::process::exit(2);
+        });
+    println!("korsosql-server listening on http://{bind}");
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
+    .await
+    .expect("server failed");
 }
 
 fn parse_options() -> Options {
@@ -209,20 +439,42 @@ fn parse_options() -> Options {
         seeds: Vec::new(),
         reset_at: (4, 0),
         trust_proxy: false,
-        writer_token: std::env::var("KORSOSQL_WRITER_TOKEN").ok().filter(|t| !t.is_empty()),
+        writer_token: std::env::var("KORSOSQL_WRITER_TOKEN")
+            .ok()
+            .filter(|t| !t.is_empty()),
         max_changes: 5000,
     };
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
-        let mut value = |name: &str| args.next().unwrap_or_else(|| usage(&format!("{name} needs a value")));
+        let mut value = |name: &str| {
+            args.next()
+                .unwrap_or_else(|| usage(&format!("{name} needs a value")))
+        };
         match arg.as_str() {
-            "--bind" => options.bind = value("--bind").parse().unwrap_or_else(|_| usage("--bind needs an address like 127.0.0.1:8080")),
+            "--bind" => {
+                options.bind = value("--bind")
+                    .parse()
+                    .unwrap_or_else(|_| usage("--bind needs an address like 127.0.0.1:8080"))
+            }
             "--seed" => options.seeds.push(PathBuf::from(value("--seed"))),
-            "--stun" => options.stun_bind = Some(value("--stun").parse().unwrap_or_else(|_| usage("--stun needs an address like [::]:3478"))),
+            "--stun" => {
+                options.stun_bind = Some(
+                    value("--stun")
+                        .parse()
+                        .unwrap_or_else(|_| usage("--stun needs an address like [::]:3478")),
+                )
+            }
             "--stun-url" => options.stun_url = Some(value("--stun-url")),
-            "--reset-at" => options.reset_at = parse_time(&value("--reset-at")).unwrap_or_else(|| usage("--reset-at needs a time like 04:00")),
+            "--reset-at" => {
+                options.reset_at = parse_time(&value("--reset-at"))
+                    .unwrap_or_else(|| usage("--reset-at needs a time like 04:00"))
+            }
             "--trust-proxy" => options.trust_proxy = true,
-            "--max-changes" => options.max_changes = value("--max-changes").parse().unwrap_or_else(|_| usage("--max-changes needs a number")),
+            "--max-changes" => {
+                options.max_changes = value("--max-changes")
+                    .parse()
+                    .unwrap_or_else(|_| usage("--max-changes needs a number"))
+            }
             "--help" | "-h" => usage(""),
             other => usage(&format!("unknown option {other}")),
         }
@@ -258,14 +510,20 @@ fn load_seed(files: &[PathBuf]) -> Result<String, String> {
     if files.is_empty() {
         let parts = ["try/steissi.ksql", "try/steissi-1337.ksql"]
             .iter()
-            .map(|path| SITE.get_file(path).and_then(|f| f.contents_utf8()).ok_or(format!("built-in seed {path} is missing")))
+            .map(|path| {
+                SITE.get_file(path)
+                    .and_then(|f| f.contents_utf8())
+                    .ok_or(format!("built-in seed {path} is missing"))
+            })
             .collect::<Result<Vec<_>, _>>()?;
         return Ok(parts.join("\n"));
     }
     let mut seed = String::new();
     for file in files {
-        let text = std::fs::read_to_string(file).map_err(|e| format!("can't read seed {}: {e}", file.display()))?;
-        translate(&text, None).map_err(|e| format!("seed {} doesn't translate: {e}", file.display()))?;
+        let text = std::fs::read_to_string(file)
+            .map_err(|e| format!("can't read seed {}: {e}", file.display()))?;
+        translate(&text, None)
+            .map_err(|e| format!("seed {} doesn't translate: {e}", file.display()))?;
         seed.push_str(&text);
         seed.push('\n');
     }
@@ -277,7 +535,10 @@ fn new_epoch() -> String {
 }
 
 fn lock(shared: &Shared) -> MutexGuard<'_, Inner> {
-    shared.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    shared
+        .state
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 async fn nightly_reset(shared: Arc<Shared>) {
@@ -289,10 +550,19 @@ async fn nightly_reset(shared: Arc<Shared>) {
 
 fn until_next((hours, minutes): (u32, u32)) -> Duration {
     let now = chrono::Local::now();
-    let today = now.date_naive().and_hms_opt(hours, minutes, 0).expect("valid time");
-    let mut next = today.and_local_timezone(chrono::Local).earliest().unwrap_or(now);
+    let today = now
+        .date_naive()
+        .and_hms_opt(hours, minutes, 0)
+        .expect("valid time");
+    let mut next = today
+        .and_local_timezone(chrono::Local)
+        .earliest()
+        .unwrap_or(now);
     if next <= now {
-        next = (today + chrono::Duration::days(1)).and_local_timezone(chrono::Local).earliest().unwrap_or(now + chrono::Duration::days(1));
+        next = (today + chrono::Duration::days(1))
+            .and_local_timezone(chrono::Local)
+            .earliest()
+            .unwrap_or(now + chrono::Duration::days(1));
     }
     (next - now).to_std().unwrap_or(Duration::from_secs(60))
 }
@@ -353,7 +623,10 @@ async fn static_handler(uri: Uri) -> Response {
             return file_response(candidate, file.contents(), StatusCode::OK);
         }
     }
-    let missing = SITE.get_file("404.html").map(|f| f.contents()).unwrap_or("Ei löytyny.".as_bytes());
+    let missing = SITE
+        .get_file("404.html")
+        .map(|f| f.contents())
+        .unwrap_or("Ei löytyny.".as_bytes());
     file_response("404.html", missing, StatusCode::NOT_FOUND)
 }
 
@@ -365,9 +638,15 @@ fn file_response(path: &str, contents: &'static [u8], status: StatusCode) -> Res
         Some("js") => "text/javascript; charset=utf-8".to_string(),
         Some("html") => "text/html; charset=utf-8".to_string(),
         Some("css") => "text/css; charset=utf-8".to_string(),
-        _ => mime_guess::from_path(path).first_or_octet_stream().to_string(),
+        _ => mime_guess::from_path(path)
+            .first_or_octet_stream()
+            .to_string(),
     };
-    let cache = if path.starts_with("vendor/") { "public, max-age=604800" } else { "no-cache" };
+    let cache = if path.starts_with("vendor/") {
+        "public, max-age=604800"
+    } else {
+        "no-cache"
+    };
     Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, content_type)
@@ -384,7 +663,11 @@ async fn socket_handler(
 ) -> Response {
     let group = client_group(&shared.options, address, &headers);
     if !reserve_connection(&shared, &group) {
-        return (StatusCode::TOO_MANY_REQUESTS, "Liikaa yhteyksiä. Yritä hetken päästä uudestaan.").into_response();
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            "Liikaa yhteyksiä. Yritä hetken päästä uudestaan.",
+        )
+            .into_response();
     }
     upgrade
         .max_message_size(MAX_MESSAGE_BYTES)
@@ -400,7 +683,17 @@ async fn socket_handler(
 fn client_group(options: &Options, address: SocketAddr, headers: &HeaderMap) -> String {
     let forwarded = options
         .trust_proxy
-        .then(|| headers.get("x-forwarded-for")?.to_str().ok()?.split(',').next()?.trim().parse::<IpAddr>().ok())
+        .then(|| {
+            headers
+                .get("x-forwarded-for")?
+                .to_str()
+                .ok()?
+                .split(',')
+                .next()?
+                .trim()
+                .parse::<IpAddr>()
+                .ok()
+        })
         .flatten();
     match forwarded.unwrap_or(address.ip()) {
         IpAddr::V4(ip) => ip.to_string(),
@@ -422,7 +715,10 @@ fn reserve_connection(shared: &Shared, group: &str) -> bool {
     let network = state
         .networks
         .entry(group.to_string())
-        .or_insert_with(|| Network { connections: 0, submits: Bucket::full(SUBMIT_BURST) });
+        .or_insert_with(|| Network {
+            connections: 0,
+            submits: Bucket::full(SUBMIT_BURST),
+        });
     if network.connections >= MAX_CLIENTS_PER_NETWORK {
         return false;
     }
@@ -444,17 +740,30 @@ fn release_connection(shared: &Shared, group: &str) {
 
 async fn client_session(socket: WebSocket, shared: Arc<Shared>, group: String) {
     let (mut sink, mut stream) = socket.split();
-    let (outbox, mut inbox) = mpsc::channel::<String>(OUTBOX_MESSAGES);
+    let (sender, mut inbox) = mpsc::channel::<String>(OUTBOX_MESSAGES);
     let kick = Arc::new(Notify::new());
+    let mailbox = Mailbox {
+        sender,
+        queued: Arc::new(AtomicUsize::new(0)),
+        total_queued: shared.queued.clone(),
+        kick: kick.clone(),
+    };
+    let draining = mailbox.clone();
     let forward = tokio::spawn(async move {
         while let Some(text) = inbox.recv().await {
-            if sink.send(Message::Text(text.into())).await.is_err() {
+            let size = text.len();
+            let failed = sink.send(Message::Text(text.into())).await.is_err();
+            draining.sent(size);
+            if failed {
                 break;
             }
         }
+        while let Ok(text) = inbox.try_recv() {
+            draining.sent(text.len());
+        }
     });
     let id = format!("{:016x}", rand::thread_rng().gen::<u64>());
-    let mut outbox = Some(outbox);
+    let mut outbox = Some(mailbox.clone());
     let hello_deadline = tokio::time::sleep(HELLO_TIMEOUT);
     tokio::pin!(hello_deadline);
     loop {
@@ -473,13 +782,31 @@ async fn client_session(socket: WebSocket, shared: Arc<Shared>, group: String) {
             continue;
         };
         match incoming {
-            Incoming::Hello { token, session, name } => {
+            Incoming::Hello {
+                token,
+                session,
+                name,
+            } => {
                 if let Some(outbox) = outbox.take() {
-                    join(&shared, &id, &group, Greeting { token, session, name }, outbox, kick.clone());
+                    join(
+                        &shared,
+                        &id,
+                        &group,
+                        Greeting {
+                            token,
+                            session,
+                            name,
+                        },
+                        outbox,
+                    );
                 }
             }
-            Incoming::Submit { request, korso } if outbox.is_none() => submit(&shared, &id, request, korso),
-            Incoming::Signal { to, data } if outbox.is_none() => relay_signal(&shared, &id, &to, data),
+            Incoming::Submit { request, korso } if outbox.is_none() => {
+                submit(&shared, &id, request, korso)
+            }
+            Incoming::Signal { to, data } if outbox.is_none() => {
+                relay_signal(&shared, &id, &to, data)
+            }
             _ => {}
         }
     }
@@ -491,6 +818,8 @@ async fn client_session(socket: WebSocket, shared: Arc<Shared>, group: String) {
     }
     release_connection(&shared, &group);
     forward.abort();
+    let leftover = mailbox.queued.swap(0, Ordering::Relaxed);
+    shared.queued.fetch_sub(leftover, Ordering::Relaxed);
 }
 
 struct Greeting {
@@ -499,7 +828,7 @@ struct Greeting {
     name: Option<String>,
 }
 
-fn join(shared: &Shared, id: &str, group: &str, greeting: Greeting, outbox: mpsc::Sender<String>, kick: Arc<Notify>) {
+fn join(shared: &Shared, id: &str, group: &str, greeting: Greeting, mailbox: Mailbox) {
     let owner = owner_id(greeting.session.as_deref());
     let writer = match (&shared.options.writer_token, greeting.token) {
         (Some(expected), Some(given)) => same_secret(expected.as_bytes(), given.as_bytes()),
@@ -532,13 +861,11 @@ fn join(shared: &Shared, id: &str, group: &str, greeting: Greeting, outbox: mpsc
         "ops": state.ops,
         "peers": peers,
         "stun": shared.options.stun_url,
+        "memory": { "used": state.log_bytes, "max": MAX_LOG_BYTES },
         "closed": pub_is_closed(&state, shared.options.max_changes),
         "online": state.clients.len() + 1,
     });
-    if outbox.try_send(welcome.to_string()).is_err() {
-        kick.notify_one();
-        return;
-    }
+    mailbox.send(welcome.to_string());
     state.clients.insert(
         id.to_string(),
         Client {
@@ -546,8 +873,7 @@ fn join(shared: &Shared, id: &str, group: &str, greeting: Greeting, outbox: mpsc
             owner,
             group: group.to_string(),
             writer,
-            outbox,
-            kick,
+            mailbox,
             signals: Bucket::full(SIGNAL_BURST),
         },
     );
@@ -555,13 +881,19 @@ fn join(shared: &Shared, id: &str, group: &str, greeting: Greeting, outbox: mpsc
 }
 
 fn display_name(clients: &HashMap<String, Client>, chosen: Option<&str>, owner: &str) -> String {
-    let taken = |name: &str| clients.values().any(|c| c.owner != owner && c.name.to_lowercase() == name.to_lowercase());
+    let taken = |name: &str| {
+        clients
+            .values()
+            .any(|c| c.owner != owner && c.name.to_lowercase() == name.to_lowercase())
+    };
     if let Some(chosen) = chosen.map(|n| n.split_whitespace().collect::<Vec<_>>().join(" ")) {
         if is_good_name(&chosen) && !taken(&chosen) {
             return chosen;
         }
     }
-    let seed: u64 = owner.chars().fold(0u64, |acc, c| acc.wrapping_mul(31).wrapping_add(c as u64));
+    let seed: u64 = owner
+        .chars()
+        .fold(0u64, |acc, c| acc.wrapping_mul(31).wrapping_add(c as u64));
     let generated = format!(
         "{} {}",
         FIRST_NAMES[(seed % FIRST_NAMES.len() as u64) as usize],
@@ -570,14 +902,19 @@ fn display_name(clients: &HashMap<String, Client>, chosen: Option<&str>, owner: 
     if !taken(&generated) {
         return generated;
     }
-    (2..).map(|n| format!("{generated} {n}")).find(|name| !taken(name)).expect("a free name")
+    (2..)
+        .map(|n| format!("{generated} {n}"))
+        .find(|name| !taken(name))
+        .expect("a free name")
 }
 
 fn is_good_name(name: &str) -> bool {
     let count = name.chars().count();
     (2..=60).contains(&count)
         && name.chars().next().is_some_and(char::is_alphabetic)
-        && name.chars().all(|c| c.is_alphabetic() || matches!(c, ' ' | '.' | '\'' | '-'))
+        && name
+            .chars()
+            .all(|c| c.is_alphabetic() || matches!(c, ' ' | '.' | '\'' | '-'))
 }
 
 fn owner_id(session: Option<&str>) -> String {
@@ -590,57 +927,87 @@ fn owner_id(session: Option<&str>) -> String {
 }
 
 fn submit(shared: &Shared, id: &str, request: u64, korso: String) {
-    let reply = |reason: &str| json!({ "type": "rejected", "request": request, "reason": reason }).to_string();
+    let reply = |reason: &str| {
+        json!({ "type": "rejected", "request": request, "reason": reason }).to_string()
+    };
     let (owner, writer, author, outbox) = {
         let mut state = lock(shared);
         let Some(client) = state.clients.get(id) else {
             return;
         };
-        let (group, outbox) = (client.group.clone(), client.outbox.clone());
-        let allowed = state.networks.get_mut(&group).is_some_and(|n| n.submits.take(SUBMIT_BURST, SUBMITS_PER_SECOND));
+        let (group, outbox) = (client.group.clone(), client.mailbox.clone());
+        let allowed = state
+            .networks
+            .get_mut(&group)
+            .is_some_and(|n| n.submits.take(SUBMIT_BURST, SUBMITS_PER_SECOND));
         let client = state.clients.get(id).expect("client is still connected");
         if !allowed {
-            let _ = outbox.try_send(reply("Rauhotu vähän: liikaa muutoksia liian nopeesti."));
+            outbox.send(reply("Rauhotu vähän: liikaa muutoksia liian nopeesti."));
             return;
         }
-        (client.owner.clone(), client.writer, client.name.clone(), outbox)
+        (
+            client.owner.clone(),
+            client.writer,
+            client.name.clone(),
+            outbox,
+        )
     };
     if korso.len() > MAX_CHANGE_BYTES {
-        let _ = outbox.try_send(reply("Muutos on liian iso: max 8 kilotavua."));
+        outbox.send(reply("Muutos on liian iso: max 8 kilotavua."));
         return;
     }
     let time = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
-    let translated = std::panic::catch_unwind(AssertUnwindSafe(|| translate_as(&korso, Some(&time), Some(&owner))));
+    let translated = std::panic::catch_unwind(AssertUnwindSafe(|| {
+        translate_as(&korso, Some(&time), Some(&owner))
+    }));
     let changes = match translated {
         Ok(Ok(steps)) => changed_tables(&steps),
         Ok(Err(e)) => {
-            let _ = outbox.try_send(reply(&format!("Rivi {}, sarake {}: {}", e.line, e.column, e.message)));
+            outbox.send(reply(&format!(
+                "Rivi {}, sarake {}: {}",
+                e.line, e.column, e.message
+            )));
             return;
         }
         Err(_) => {
             eprintln!("korsosql-server: the translator panicked on a submitted change");
-            let _ = outbox.try_send(reply("Kääntäjä meni sekasin tästä. Kokeile jotain muuta."));
+            outbox.send(reply("Kääntäjä meni sekasin tästä. Kokeile jotain muuta."));
             return;
         }
     };
     if let Some(problem) = refusal(&changes, writer) {
-        let _ = outbox.try_send(reply(problem));
+        outbox.send(reply(problem));
         return;
     }
     let mut state = lock(shared);
-    if pub_is_closed(&state, shared.options.max_changes) || state.log_bytes + korso.len() > MAX_LOG_BYTES {
-        let _ = outbox.try_send(reply("Steissin pubi on kiinni: tän päivän muutoksille varattu muisti on täynnä. Pubi aukee taas yön nollauksen jälkeen."));
+    if pub_is_closed(&state, shared.options.max_changes) {
+        outbox.send(reply("Steissin pubi on kiinni: tän päivän muutoksille varattu muisti on täynnä. Pubi aukee taas yön nollauksen jälkeen."));
         return;
     }
     let seq = state.ops.len() as u64 + 1;
     let writer_flag = if writer { 1 } else { 0 };
-    let signed = format!("{}\n{seq}\n{time}\n{author}\n{owner}\n{writer_flag}\n{korso}", state.epoch);
+    let signed = format!(
+        "{}\n{seq}\n{time}\n{author}\n{owner}\n{writer_flag}\n{korso}",
+        state.epoch
+    );
     let signature = BASE64.encode(state.key.sign(signed.as_bytes()).to_bytes());
-    state.log_bytes += korso.len();
-    let op = Op { epoch: state.epoch.clone(), seq, time, author, owner, writer, korso, signature };
-    let message = json!({ "type": "op", "op": op }).to_string();
+    let op = Op {
+        epoch: state.epoch.clone(),
+        seq,
+        time,
+        author,
+        owner,
+        writer,
+        korso,
+        signature,
+    };
+    let logged = serde_json::to_string(&op)
+        .map(|json| json.len())
+        .unwrap_or(MAX_LOGGED_CHANGE_BYTES);
+    state.log_bytes += logged;
+    let message = json!({ "type": "op", "op": op, "memory": { "used": state.log_bytes, "max": MAX_LOG_BYTES } }).to_string();
     state.ops.push(op);
-    let _ = outbox.try_send(json!({ "type": "accepted", "request": request, "seq": seq }).to_string());
+    outbox.send(json!({ "type": "accepted", "request": request, "seq": seq }).to_string());
     broadcast(&state, &message);
     if pub_is_closed(&state, shared.options.max_changes) {
         broadcast(&state, &json!({ "type": "closed", "reason": "Steissin pubi on kiinni: tän päivän muutoksille varattu muisti on täynnä. Pubi aukee taas yön nollauksen jälkeen." }).to_string());
@@ -648,7 +1015,7 @@ fn submit(shared: &Shared, id: &str, request: u64, korso: String) {
 }
 
 fn pub_is_closed(state: &Inner, max_changes: usize) -> bool {
-    state.ops.len() >= max_changes || state.log_bytes + MAX_CHANGE_BYTES > MAX_LOG_BYTES
+    state.ops.len() >= max_changes || state.log_bytes + MAX_LOGGED_CHANGE_BYTES > MAX_LOG_BYTES
 }
 
 fn relay_signal(shared: &Shared, from: &str, to: &str, data: serde_json::Value) {
@@ -664,7 +1031,9 @@ fn relay_signal(shared: &Shared, from: &str, to: &str, data: serde_json::Value) 
         return;
     };
     let near = group == target.group;
-    let message = json!({ "type": "signal", "from": from, "name": name, "near": near, "data": data }).to_string();
+    let message =
+        json!({ "type": "signal", "from": from, "name": name, "near": near, "data": data })
+            .to_string();
     if message.len() <= MAX_SIGNAL_BYTES {
         deliver(target, message);
     }
@@ -682,11 +1051,8 @@ fn broadcast_online(state: &Inner) {
 }
 
 fn deliver(client: &Client, message: String) {
-    if client.outbox.try_send(message).is_err() {
-        client.kick.notify_one();
-    }
+    client.mailbox.send(message);
 }
-
 
 async fn stun_server(socket: tokio::net::UdpSocket) {
     let mut buffer = [0u8; 576];

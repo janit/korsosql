@@ -31,16 +31,31 @@ fn a_case_without_helvata_falls_through_like_cpp() {
 fn the_ast_keeps_the_switch_arms_in_order() {
     let program = parse_spedescript(TEST_CPP).unwrap();
     assert_eq!(program.declarations.len(), 3);
-    let Statement::Nimittain { arms, .. } = &program.main[0] else { panic!("{program:?}") };
+    let Statement::Nimittain { arms, .. } = &program.main[0] else {
+        panic!("{program:?}")
+    };
     let labels: Vec<Label> = arms.iter().map(|a| a.label).collect();
-    assert_eq!(labels, vec![Label::SuattaapiOllaEtta(1), Label::SuattaapiOllaEtta(2), Label::VuanSuattaapiOlla]);
+    assert_eq!(
+        labels,
+        vec![
+            Label::SuattaapiOllaEtta(1),
+            Label::SuattaapiOllaEtta(2),
+            Label::VuanSuattaapiOlla
+        ]
+    );
 }
 
 #[test]
 fn broken_programs_are_errors() {
-    let helvata_outside = "#include \"spedescriptlib.hpp\"\nsuottaapi olla\n  helvata (1)\neheheh\n";
-    assert!(run_spedescript(helvata_outside).unwrap_err().message.contains("nimittain"));
-    assert!(run_spedescript(&TEST_CPP.replace("helvata (uuno_turhapuro)", "helvata (simo)")).is_err());
+    let helvata_outside =
+        "#include \"spedescriptlib.hpp\"\nsuottaapi olla\n  helvata (1)\neheheh\n";
+    assert!(run_spedescript(helvata_outside)
+        .unwrap_err()
+        .message
+        .contains("nimittain"));
+    assert!(
+        run_spedescript(&TEST_CPP.replace("helvata (uuno_turhapuro)", "helvata (simo)")).is_err()
+    );
     assert!(run_spedescript(&TEST_CPP.replace("#include \"spedescriptlib.hpp\"", "")).is_err());
     assert!(run_spedescript(&TEST_CPP.replace("eheheh\neheheh\n", "eheheh\n")).is_err());
     let deep = format!(

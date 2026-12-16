@@ -47,7 +47,7 @@ Luvat:
 | Vieras | Hakea kaikkea. Lisätä (`PAA`) ja muuttaa (`VAIHA`) taulua `steissin_piikki`, ja avata ja sulkea oma piikki taulussa `asukkaat` (sulkea vaan kun saldo on nolla). Eli just sen verran ku Piikki Pro tekee. |
 | Kirjottaja (`KORSOSQL_WRITER_TOKEN`) | Mitä vaan: muut taulut, uudet taulut, sarakkeet ja poistot. |
 
-Palvelin rajottaa muutokset kahteen sekunnissa per verkko (purskeena kymmenen), max 8 kt per muutos, max 16 yhteyttä per verkko ja 1000 yhteensä. Päivän muutoksille on varattu 4 megatavua ja oletuksena max 5000 muutosta. Kun raja tulee vastaan, Steissin pubi menee kiinni ja muutoksia ei oteta vastaan ennen yön nollausta.
+Palvelin rajottaa muutokset kahteen sekunnissa per verkko (purskeena kymmenen), max 8 kt per muutos, max 16 yhteyttä per verkko ja 200 yhteensä. Päivän muutoksille on varattu 1 megatavu ja oletuksena max 5000 muutosta, ja päivän laskuri pidetään vaan muistissa. Jokasen asiakkaan lähtevä jono on max 2 megaa ja kaikkien yhteensä 32 megaa, ja systemd antaa koko pannulle max 128 megaa. Kun raja tulee vastaan, Steissin pubi menee kiinni ja muutoksia ei oteta vastaan ennen yön nollausta.
 
 ## SpedeScript-tulkki
 

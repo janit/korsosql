@@ -6,7 +6,10 @@ mod wasm;
 
 use serde::Serialize;
 
-pub use spede::{parse_spedescript, run_spedescript, Arm, Declaration, Expression, Label, Literal, Program, SpedeError, SpedeRun, Statement};
+pub use spede::{
+    parse_spedescript, run_spedescript, Arm, Declaration, Expression, Label, Literal, Program,
+    SpedeError, SpedeRun, Statement,
+};
 pub use translator::{translate, translate_as};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -68,14 +71,18 @@ pub fn changed_tables(steps: &[Step]) -> Vec<(Action, Option<String>)> {
     let mut found = Vec::new();
     for step in steps {
         match step {
-            Step::Sql { action, table, .. } if !matches!(action, Action::Read | Action::Transaction) => {
+            Step::Sql { action, table, .. }
+                if !matches!(action, Action::Read | Action::Transaction) =>
+            {
                 found.push((*action, table.clone()));
             }
             Step::Try { body, handler } => {
                 found.extend(changed_tables(body));
                 found.extend(changed_tables(handler));
             }
-            Step::If { then, otherwise, .. } => {
+            Step::If {
+                then, otherwise, ..
+            } => {
                 found.extend(changed_tables(then));
                 found.extend(changed_tables(otherwise));
             }
@@ -91,7 +98,9 @@ pub fn strongest_effect(steps: &[Step]) -> Effect {
         .map(|step| match step {
             Step::Sql { effect, .. } => *effect,
             Step::Try { body, handler } => strongest_effect(body).max(strongest_effect(handler)),
-            Step::If { then, otherwise, .. } => strongest_effect(then).max(strongest_effect(otherwise)),
+            Step::If {
+                then, otherwise, ..
+            } => strongest_effect(then).max(strongest_effect(otherwise)),
             Step::Message { .. } | Step::Raise { .. } | Step::EndSession { .. } => Effect::Read,
         })
         .max()
@@ -121,13 +130,21 @@ pub struct Error {
 
 impl Error {
     pub(crate) fn at(line: usize, column: usize, message: &str) -> Self {
-        Error { message: message.to_string(), line, column }
+        Error {
+            message: message.to_string(),
+            line,
+            column,
+        }
     }
 }
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "line {}, column {}: {}", self.line, self.column, self.message)
+        write!(
+            f,
+            "line {}, column {}: {}",
+            self.line, self.column, self.message
+        )
     }
 }
 

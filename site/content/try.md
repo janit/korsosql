@@ -8,7 +8,7 @@ Selaimessa pyörii oikee KorsoSQL-kanta: kääntäjä on Rustia käännettynä W
 - **Lisätä** (`PAA`) ja **muuttaa** (`VAIHA`) saa kuka vaan, mut vaan sen verran ku [Piikki Pro](/piikki/) tekee: taulua `steissin_piikki` saa lisätä ja muuttaa, ja tauluun `asukkaat` saa lisätä ittensä ja sulkea oman piikin, kun saldo on nolla, muttei koskea muihin. Muutos menee kaikille muillekin.
 - **Kaikki muu** vaatii kirjottajan avaimen: muiden taulujen muokkaus, uudet taulut, sarakkeet ja kaikki poistot (`VIE`, `HEIVAA TAULU`, `VEDÄ TAULU`, `KORJAA … VITTUU`, `RISTI UUSIX`).
 - Kanta on **vaan muistissa**, sekä palvelimella että selaimissa. Joka yö kanta nollataan ja ladataan uusiks siemendumpista.
-- Päivän muutoksille on varattu 4 megatavua ja max 5000 muutosta. Kun se täyttyy, **Steissin pubi menee kiinni**: muutoksia ei oteta vastaan ennen yön nollausta, mut hakea saa edelleen.
+- Päivän muutoksille on varattu vaan 1 megatavu ja max 5000 muutosta, ja laskuri pysyy muistissa ja nollautuu yöllä. Koko pannu saa käyttää max 128 megaa, joten kukaa ei saa serveriä täyteen. Kun se täyttyy, **Steissin pubi menee kiinni**: muutoksia ei oteta vastaan ennen yön nollausta, mut hakea saa edelleen.
 
 ## Miten P2P-synkka toimii
 

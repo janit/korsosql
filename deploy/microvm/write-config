@@ -14,7 +14,7 @@ cat > "$config" <<JSON
   },
   "drives": [{ "drive_id": "root", "path_on_host": "/opt/korsosql-vm/rootfs.ext4", "is_root_device": true, "is_read_only": true }],
   "network-interfaces": [{ "iface_id": "eth0", "host_dev_name": "korsovm0", "guest_mac": "06:00:ac:1e:61:02" }],
-  "machine-config": { "vcpu_count": 1, "mem_size_mib": 256 },
+  "machine-config": { "vcpu_count": 1, "mem_size_mib": 128 },
   "entropy": {}
 }
 JSON

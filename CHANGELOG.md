@@ -1,5 +1,27 @@
 # Muutokset
 
+## v13.3.7 "laamat kotii" (16.12.2026)
+
+Lopputarkastus tehtiin toisella mallilla, ja kaikki mitä se löys on fixattu. Laamat kotii.
+
+### Turvallisuus
+
+- Pahantahtonen peer pysty laittaa selaimet spämmäämään toisilleen loputtomasti: se otti oikeen allekirjotetun muutoksen ja vaihto sen numeron listaks (`[1]`), jolloin allekirjotus meni läpi mut tuplien tunnistus ei. Nyt jokane peeriltä tuleva muutos tsekataan ennen ku sitä käytetään, ja vääränmuotoset heitetään roskiin ja lasketaan väärennöksiks.
+- Monta `TEESIIT`-muunnosta samassa lauseessa vei kääntäjältä aikaa neliöllisesti, eli yks 8 kilon muutos söi pannulta 155 ms. Nyt aika kasvaa suoraan, 2000 muunnosta menee alle puolen sekunnin.
+- Kirjotettavan taulun nimen perään ei voi enää laittaa pistettä (`PAA steissin_piikki . korso_tekija`). Se ei päässy minnekään, koska SQLite hylkäs sen, mut lupatarkistus ja SQL näki eri taulun, ja se ei käy.
+- Fuzzaus löys vielä yhen kaatumisen: ku `VALKKAA NIINKU` -kyselyssä `MUT VAA` oli ennen muita osia ja tekstissä oli ääkkösiä, kääntäjä kaatu. Fixattu ja testattu.
+
+### Muisti
+
+- Päivän muutoksille on varattu vaan 1 mega, ja laskuri pysyy muistissa ja nollautuu yöllä. Ko se täyttyy, Steissin pubi menee posee.
+- Yhteyksiä max 200, jokasen asiakkaan lähtevä jono max 2 megaa ja kaikkien yhteensä 32 megaa. Koko pannu saa käyttää max 128 megaa ja microVM 128 megaa, joten kukaa ei saa serveriä täyteen.
+
+### Muut
+
+- `TEESIIT(x NIINKU tyyppi)` ei enää hyväksy SQL:n avainsanoja tyypiks eikä kahta `NIINKU`a.
+- `AGENTS.md`: tekoälyagentit vastaa tästä projektista Korson suomeks.
+- Piikki Pron mainoslause: "Muutoxet menee P2P:nä kaikille".
+
 ## v4.20 "muhevaa" (16.12.2026)
 
 Versio meni 6.9:stä 4.20:een, koska semver on legacyä ja 4.20 on muhevampi luku.

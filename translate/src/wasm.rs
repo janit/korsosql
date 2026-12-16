@@ -2,7 +2,9 @@ use std::cell::RefCell;
 
 use serde::Serialize;
 
-use crate::{run_spedescript, strongest_effect, translate_as, Effect, Error, SpedeError, SpedeRun, Step};
+use crate::{
+    run_spedescript, strongest_effect, translate_as, Effect, Error, SpedeError, SpedeRun, Step,
+};
 
 thread_local! {
     static RESULT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
@@ -11,8 +13,15 @@ thread_local! {
 #[derive(Serialize)]
 #[serde(untagged)]
 enum Reply {
-    Ok { ok: bool, effect: Effect, steps: Vec<Step> },
-    Failed { ok: bool, error: Error },
+    Ok {
+        ok: bool,
+        effect: Effect,
+        steps: Vec<Step>,
+    },
+    Failed {
+        ok: bool,
+        error: Error,
+    },
 }
 
 #[no_mangle]
@@ -37,15 +46,24 @@ pub unsafe extern "C" fn korso_translate(
     owner: *const u8,
     owner_len: usize,
 ) -> usize {
-    let text = |pointer: *const u8, len: usize| String::from_utf8_lossy(std::slice::from_raw_parts(pointer, len)).into_owned();
+    let text = |pointer: *const u8, len: usize| {
+        String::from_utf8_lossy(std::slice::from_raw_parts(pointer, len)).into_owned()
+    };
     let source = text(source, source_len);
     let now = (now_len > 0).then(|| text(now, now_len));
     let owner = (owner_len > 0).then(|| text(owner, owner_len));
     let reply = match translate_as(&source, now.as_deref(), owner.as_deref()) {
-        Ok(steps) => Reply::Ok { ok: true, effect: strongest_effect(&steps), steps },
+        Ok(steps) => Reply::Ok {
+            ok: true,
+            effect: strongest_effect(&steps),
+            steps,
+        },
         Err(error) => Reply::Failed { ok: false, error },
     };
-    let json = serde_json::to_vec(&reply).unwrap_or_else(|e| format!("{{\"ok\":false,\"error\":{{\"message\":\"{e}\",\"line\":1,\"column\":1}}}}").into_bytes());
+    let json = serde_json::to_vec(&reply).unwrap_or_else(|e| {
+        format!("{{\"ok\":false,\"error\":{{\"message\":\"{e}\",\"line\":1,\"column\":1}}}}")
+            .into_bytes()
+    });
     RESULT.with(|r| {
         *r.borrow_mut() = json;
         r.borrow().len()
@@ -66,12 +84,14 @@ enum SpedeReply {
 
 #[no_mangle]
 pub unsafe extern "C" fn korso_spede(source: *const u8, source_len: usize) -> usize {
-    let source = String::from_utf8_lossy(std::slice::from_raw_parts(source, source_len)).into_owned();
+    let source =
+        String::from_utf8_lossy(std::slice::from_raw_parts(source, source_len)).into_owned();
     let reply = match run_spedescript(&source) {
         Ok(run) => SpedeReply::Ok { ok: true, run },
         Err(error) => SpedeReply::Failed { ok: false, error },
     };
-    let json = serde_json::to_vec(&reply).unwrap_or_else(|_| b"{\"ok\":false,\"error\":{\"message\":\"json\",\"line\":1}}".to_vec());
+    let json = serde_json::to_vec(&reply)
+        .unwrap_or_else(|_| b"{\"ok\":false,\"error\":{\"message\":\"json\",\"line\":1}}".to_vec());
     RESULT.with(|r| {
         *r.borrow_mut() = json;
         r.borrow().len()
