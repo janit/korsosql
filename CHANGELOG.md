@@ -1,5 +1,11 @@
 # Muutokset
 
+## v71.55.17 "Korso-ääss-kuul" (16.12.2026)
+
+- KorsoSQL on nyt "SQL:ää korsoks" joka paikassa: etusivulla, READMEssä ja hakukoneille näkyvässä kuvauksessa.
+- STUN on auki maailmalle: palomuuri päästää UDP 3478:n läpi, joten selaimet eri verkoissa löytää toisensa ja P2P menee suoraan.
+- Saitti pyörii nyt Firecracker-microVM:ssä.
+
 ## v13.3.7 "laamat kotii" (16.12.2026)
 
 Lopputarkastus tehtiin toisella mallilla, ja kaikki mitä se löys on fixattu. Laamat kotii.

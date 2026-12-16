@@ -18,7 +18,7 @@ PAGES = [
         "slug": "",
         "source": SITE / "content" / "index.md",
         "nav": "Etusivu",
-        "description": "KorsoSQL on SQL:ää Korson murteella: VALKKAA eikä SELECT, TOST eikä FROM. Rust, WASM, P2P ja LEGACYLESS.",
+        "description": "KorsoSQL on SQL:ää korsoks: VALKKAA eikä SELECT, TOST eikä FROM. Rust, WASM, P2P ja LEGACYLESS.",
     },
     {
         "slug": "spec",

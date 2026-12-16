@@ -1,6 +1,6 @@
 # KorsoSQL
 
-Moro! KorsoSQL on SQL:ää Korson murteella. Ei mitään jäykkää `SELECT`-legacyä, vaan `VALKKAA`. Ei `FROM`, vaan `TOST`. Ja `WHERE`? `TIETSÄ MISS`, tietty.
+Moro! KorsoSQL on SQL:ää korsoks. Ei mitään jäykkää `SELECT`-legacyä, vaan `VALKKAA`. Ei `FROM`, vaan `TOST`. Ja `WHERE`? `TIETSÄ MISS`, tietty.
 
 ```
 VALKKAA etunimi, velka

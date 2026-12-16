@@ -1,6 +1,6 @@
 # KorsoSQL
 
-SQL:ää Korson murteella. Ei `SELECT`, vaan `VALKKAA`. Ei `FROM`, vaan `TOST`. Rust-kääntäjä, WASM selaimessa, Turso-kanta ja P2P-synkka kavereiden kesken. Täysin LEGACYLESS.
+SQL:ää korsoks. Ei `SELECT`, vaan `VALKKAA`. Ei `FROM`, vaan `TOST`. Rust-kääntäjä, WASM selaimessa, Turso-kanta ja P2P-synkka kavereiden kesken. Täysin LEGACYLESS.
 
 Saitti: https://korsosql.256.fi · Kokeile: https://korsosql.256.fi/try/
 
