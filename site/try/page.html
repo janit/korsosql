@@ -1,0 +1,34 @@
+<h1>Kokeile ite</h1>
+<p>Tää on oikee KorsoSQL-kanta sun selaimessa. Siinä on Steissin piikki, kämpät, alkot ja safkat, 1337 riviä kuvitteellista dataa. Valitse esimerkki tai kirjota oma ja paina <b>Aja</b> (Ctrl+Enter).</p>
+<p id="korso-status" class="korso-status" role="status">Hetki…</p>
+<div class="korso-play">
+  <div class="korso-main">
+    <label for="korso-example-picker" class="korso-label korso-mobile-only">Esimerkki</label>
+    <select id="korso-example-picker" class="korso-mobile-only"></select>
+    <label for="korso-editor" class="korso-label">KorsoSQL</label>
+    <textarea id="korso-editor" spellcheck="false" autocapitalize="off" autocomplete="off" rows="12"></textarea>
+    <div class="korso-buttons">
+      <button id="korso-run" type="button" class="korso-primary">Aja</button>
+      <button id="korso-reset" type="button">Lataa kanta uusiks</button>
+    </div>
+    <div id="korso-results" class="korso-results" aria-live="polite"></div>
+  </div>
+  <aside class="korso-side">
+    <h2 class="korso-desktop-only">Esimerkit</h2>
+    <div id="korso-examples" class="korso-examples korso-desktop-only"></div>
+    <h2>Taulut</h2>
+    <ul id="korso-tables" class="korso-list"></ul>
+    <h2>Kaverit</h2>
+    <p id="korso-sync-status" class="korso-status">Ei vielä yhteyttä.</p>
+    <ul id="korso-peers" class="korso-list"></ul>
+    <p class="korso-muted korso-small">Suora yhteys kaveriin näyttää teille toistenne julkisen IP-osoitteen. Muutokset kulkee silti palvelimen kautta, vaikka suoraa yhteyttä ei syntyis.</p>
+    <h3>Viimeisimmät muutokset</h3>
+    <ul id="korso-changes" class="korso-list korso-changes"></ul>
+    <details class="korso-writer">
+      <summary>Kirjottajan avain</summary>
+      <p>Vieraat saa tehä vaan sen, mitä <a href="/piikki/">Piikki Pro</a> tekee: lisätä ja muuttaa taulua <code>steissin_piikki</code> ja lisätä ittensä tauluun <code>asukkaat</code>. Kaikki muu vaatii avaimen.</p>
+      <input id="korso-token" type="password" autocomplete="off" aria-label="Kirjottajan avain">
+      <button id="korso-token-save" type="button">Tallenna</button>
+    </details>
+  </aside>
+</div>

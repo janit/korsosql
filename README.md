@@ -1,0 +1,91 @@
+# KorsoSQL
+
+SQL:ää Korson murteella. Ei `SELECT`, vaan `VALKKAA`. Ei `FROM`, vaan `TOST`. Rust-kääntäjä, WASM selaimessa, Turso-kanta ja P2P-synkka kavereiden kesken. Täysin LEGACYLESS.
+
+Saitti: https://korsosql.256.fi · Kokeile: https://korsosql.256.fi/try/
+
+```
+VALKKAA nimi, PALJONKS(muutos_sentteinä) NIINKU velka
+TOST steissin_piikki OTTAA MESSIIN asukkaat SILLEE ET asukkaat.tunnus ON NIINKU asukas_id
+PISTÄ PORUKOIHIN nimi
+JA NIINKO JÄRJESTYKSES velka ALAS
+MUT VAA 10;
+```
+
+## Mitä täältä löytyy
+
+| Kansio | Mitä |
+|---|---|
+| `specs/korsosql.md` | Kielen spexi, 2.0-draftti (englanniks `korsosql.en.md`) |
+| `specs/korsosql-terms.md` | Jutskat: kaikki SQL-sanat ja niiden Korso-vastineet (englanniks `korsosql-terms.en.md`) |
+| `translate/` | Kääntäjä KorsoSQL:stä SQLiteen, Rustia. Kääntyy myös WASMiks selaimeen. |
+| `server/` | `korsosql-server`: tarjoilee saitin ja hoitaa P2P-synkan |
+| `site/` | Saitti, Kokeile-sivu, Piikki Pro ja siemendata (`site/try/steissi*.ksql`) |
+| `notes/` | Spexin katselmointi ja muut muistiinpanot |
+
+## Arkkitehtuuri, tyyliin
+
+1. **Kääntäjä** (`translate/`) lukee KorsoSQL:ää ja tekee siitä SQLite-lauseita. Se tietää myös, onko lause haku, muutos vai poisto. `YRITÄ`-lohkot, `JOS`-ehdot ja `OHO`/`PERKELE`-huudot se antaa ajajalle askelina.
+2. **Selain** ajaa kääntäjän WASMina ja kannan [Turson](https://github.com/tursodatabase/turso) WASM-versiona, kokonaan muistissa. `site/try/engine.js` ajaa askeleet: savepointit `YRITÄ`-lohkoille, ehdot, huudot ja `VALKKAA NIINKU`:n duplikaattien karsinnan.
+3. **Palvelin** (`server/`) on yks Rust-binääri, jonka sisään koko saitti on leivottu. Se pitää muistissa siemendumpin ja listan muutoksista. Levylle ei kirjoteta mitään.
+
+## P2P-synkka
+
+Kaikki selaimet ajaa saman kannan: siemendata plus samat muutokset samassa järjestyksessä.
+
+- **Muutos lähtee palvelimelle.** Kun selaimessa ajetaan `PAA`, `VAIHA` tai muu muutos, se lähetetään WebSocketilla (`/p2p`) palvelimelle. Haut ajetaan vaan omassa selaimessa.
+- **Palvelin tsekkaa ja allekirjottaa.** Palvelin kääntää muutoksen samalla kääntäjällä, joka kertoo jokaisen lauseen toiminnon ja kohdetaulun, ja tsekkaa luvat niiden perusteella. Jos kaikki on ok, se antaa muutokselle järjestysnumeron ja kellonajan ja allekirjottaa sen Ed25519-avaimella. Allekirjotettu sisältö on `aikakausi \n numero \n aika \n tekijä \n omistaja \n KorsoSQL`. Omistaja on selaimen salaisesta session-tunnuksesta laskettu tiiviste. `MINÄ()` palauttaa sen, ja kannan triggerit pitää varatut piikit niiden omistajilla.
+- **Kaikki ajaa saman jonon.** Palvelin lähettää muutoksen kaikille. Selain tsekkaa allekirjotuksen ja ajaa muutokset numerojärjestyksessä. `NYT()` korvataan muutoksen kellonajalla, ettei kannat lähe eri suuntiin.
+- **Kaverit juoruaa, globaalisti.** Uudelle selaimelle palvelin kertoo pari kaveria, ekana samasta verkosta (sama julkinen IP) ja sit muualta. Selaimet selvittää julkisen osoitteensa palvelimen sisäänrakennetulla STUN-palvelulla (`--stun`, UDP 3478), ei kolmansia osapuolia. Kaverit avaa suoran WebRTC-datakanavan, signalointi kulkee palvelimen kautta. Suora yhteys näyttää kavereille toistensa julkisen IP:n. Kanavaa pitkin kaverit kertoo toisilleen ketä ne tuntee (näin verkko kasvaa juoruamalla), kierrättää muutokset eteenpäin ja kertoo mitä numeroita niiltä puuttuu. Pienempi tunnus soittaa aina, ettei synny tuplayhteyksiä.
+- **Väärennöksiä ei syödä.** Selain ajaa vaan muutokset, joissa on palvelimen oikee allekirjotus kuluvalle aikakaudelle. Kaverilta tullut väärennös heitetään roskiin.
+- **Yönollaus.** Joka yö (oletus 04:00) palvelin lukee siemendumpin uusiks levyltä, tyhjentää muutokset, aloittaa uuden aikakauden ja tekee uuden avaimen. Selaimet lataa kannan uusiks.
+
+Luvat:
+
+| Kuka | Saa |
+|---|---|
+| Vieras | Hakea kaikkea. Lisätä (`PAA`) ja muuttaa (`VAIHA`) taulua `steissin_piikki`, ja lisätä ittensä tauluun `asukkaat`. Eli just sen verran ku Piikki Pro tekee. |
+| Kirjottaja (`KORSOSQL_WRITER_TOKEN`) | Mitä vaan: muut taulut, uudet taulut, sarakkeet ja poistot. |
+
+Palvelin rajottaa muutokset yhteen sekunnissa per selain (purskeena viis), max 16 kt per muutos ja oletuksena 5000 muutosta per vuorokausi.
+
+## Buildaus
+
+Tarvitaan Rust (`wasm32-unknown-unknown`-targetilla), npm ja uv.
+
+```
+cargo test
+cargo build --release --target wasm32-unknown-unknown -p korsosql-translate
+site/fetch-vendor.sh                 # hakee Turson selainversion npm:stä
+uv run --with markdown site/build.py                 # buildaa saitin kansioon _site/
+cargo build --release -p korsosql-server
+```
+
+Saitti pitää buildata ennen palvelinta, koska palvelin leipoo `_site/`:n sisäänsä.
+
+## Ajaminen
+
+```
+KORSOSQL_WRITER_TOKEN=pitkä-salainen-avain \
+  target/release/korsosql-server --bind 127.0.0.1:8080 --trust-proxy --reset-at 04:00
+```
+
+Selain vaatii https:n (tai localhostin), koska Turson WASM tarvii jaettua muistia. Laita Caddy eteen:
+
+```
+korsosql.256.fi {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+Kaikki optiot: `korsosql-server --help` tai saitin [Pystytys](https://korsosql.256.fi/usage/)-sivu.
+
+## Kiitokset
+
+KorsoSQL perustuu Paul-Erik Törrösen [alkuperäiseen KorsoSQL-sivuun](https://janit.iki.fi/shit/korsosql.html) vuodelta 2006. Iso kiitos ideasta ja sanoista!
+
+Logo on Vantaan vaakuna ASCII-merkeillä (`site/crest.txt`). KorsoSQL:llä ei oo mitään tekemistä Vantaan kaupungin, Turson tai SQLiten kanssa.
+
+## Lisenssi
+
+MIT, katso [LICENSE](LICENSE). Vapaasti käytettävissä, mut ei mitään takuita. Iha niinku Steissin pubissakaan.

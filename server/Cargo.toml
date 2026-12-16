@@ -1,0 +1,22 @@
+[package]
+name = "korsosql-server"
+version = "6.9.0"
+edition = "2021"
+description = "Serves the KorsoSQL site and shares changes between browsers"
+publish = false
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+include_dir = "0.7"
+korsosql-translate = { path = "../translate" }
+mime_guess = "2"
+rand = "0.8"
+sha2 = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "signal", "net"] }
+tower-http = { version = "0.6", features = ["compression-gzip", "compression-br", "set-header"] }
