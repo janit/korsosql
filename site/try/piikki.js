@@ -15,11 +15,31 @@ main().catch((error) => {
   console.error(error);
 });
 
+let wanted = null;
+let updating = Promise.resolve();
+
+function choose(id) {
+  wanted = id === null || id === undefined || id === "" ? null : String(id);
+  if (wanted === null) {
+    localStorage.removeItem("piikki-asukas");
+  } else {
+    localStorage.setItem("piikki-asukas", wanted);
+  }
+}
+
+function update(app) {
+  updating = updating
+    .then(() => loadPeople(app))
+    .then(() => refresh(app))
+    .catch((error) => console.error(error));
+  return updating;
+}
+
 async function main() {
   const app = await startEngine();
   setStatus("Piikki Pro on tuotannossa. Valitse asiakas.", "good");
   const select = $("piikki-asukas");
-  await loadPeople(app, localStorage.getItem("piikki-asukas"));
+  choose(localStorage.getItem("piikki-asukas"));
   await loadFlats(app);
   $("piikki-open").addEventListener("click", () => {
     const form = $("piikki-new");
@@ -35,8 +55,8 @@ async function main() {
     openTab(app);
   });
   select.addEventListener("change", () => {
-    localStorage.setItem("piikki-asukas", select.value);
-    refresh(app);
+    choose(select.value);
+    update(app);
   });
   for (const action of ACTIONS) {
     const button = document.createElement("button");
@@ -52,28 +72,27 @@ async function main() {
   payAll.className = "piikki-pay";
   payAll.addEventListener("click", () => payEverything(app));
   $("piikki-actions").append(payAll);
-  app.onChange(async () => {
-    await loadPeople(app, $("piikki-asukas").value);
-    await refresh(app);
-  });
-  await refresh(app);
+  app.onChange(() => update(app));
+  await update(app);
 }
 
-async function loadPeople(app, wanted) {
+async function loadPeople(app) {
   const select = $("piikki-asukas");
   const people = await app.query(`VALKKAA tunnus, nimi, KATO JOS omistaja ON JOTAI NII 1 MUUTE 0 HOMMA SELVÄ NIINKU oma
 TOST asukkaat
 TIETSÄ MISS omistaja EI OO MITÄÄ TAI SIT omistaja ON NIINKU MINÄ()
 JA NIINKO JÄRJESTYKSES oma ALAS, nimi;`);
-  const key = people.map((p) => p.tunnus).join(",");
-  if (select.dataset.people === key && select.value === String(wanted)) {
-    return;
+  if (!people.some((p) => String(p.tunnus) === wanted)) {
+    choose(people[0]?.tunnus ?? null);
   }
-  select.dataset.people = key;
-  select.replaceChildren(
-    ...people.map((person) => new Option(person.oma ? `${person.nimi} (sun oma)` : person.nimi, person.tunnus)),
-  );
-  select.value = people.some((p) => String(p.tunnus) === String(wanted)) ? String(wanted) : String(people[0]?.tunnus ?? "");
+  const key = people.map((p) => `${p.tunnus}:${p.oma}`).join(",");
+  if (select.dataset.people !== key) {
+    select.dataset.people = key;
+    select.replaceChildren(
+      ...people.map((person) => new Option(person.oma ? `${person.nimi} (sun oma)` : person.nimi, person.tunnus)),
+    );
+  }
+  select.value = wanted ?? "";
 }
 
 async function loadFlats(app) {
@@ -87,18 +106,22 @@ async function closeTab(app) {
     return;
   }
   const korso = `VIE TOST asukkaat TIETSÄ MISS tunnus ON NIINKU ${id};`;
-  $("piikki-spede").textContent = spedeRoute(410, "sule_piikki");
-  $("piikki-korso").textContent = korso;
   feedback("Suljetaan piikkiä…");
-  const result = await app.change(korso);
+  const routed = runRoute(app, 410, "sule_piikki", korso);
+  if (!routed.ok) {
+    feedback(`Voe rähmä: ${routed.reason}`, true);
+    return;
+  }
+  const result = await app.change(routed.korso);
   if (!result.ok) {
     const reason = result.reason || result.output?.blocks.find((b) => b.kind === "error")?.text || "ei onnistunu";
     feedback(`Voe rähmä: ${reason}`, true);
     return;
   }
-  localStorage.removeItem("piikki-asukas");
-  await loadPeople(app, null);
-  await refresh(app);
+  choose(null);
+  localStorage.removeItem("piikki-oma-nimi");
+  app.sync.reconnect();
+  await update(app);
   feedback("Piikki suljettu. Kiitti ja moro!");
 }
 
@@ -115,10 +138,13 @@ async function openTab(app) {
   }
   const quoted = name.replaceAll("'", "''");
   const korso = `PAA asukkaat (nimi, kämppä_id, omistaja)\nNÄÄ VITUN ('${quoted}', ${flat}, MINÄ())\nJA NÄYTÄ VIEL tunnus;`;
-  $("piikki-spede").textContent = spedeRoute(201, "uus_asiakas");
-  $("piikki-korso").textContent = korso;
   feedback("Avataan piikkiä…");
-  const result = await app.change(korso);
+  const routed = runRoute(app, 201, "uus_asiakas", korso);
+  if (!routed.ok) {
+    feedback(`Voe rähmä: ${routed.reason}`, true);
+    return;
+  }
+  const result = await app.change(routed.korso);
   if (!result.ok) {
     const reason = result.reason || result.output?.blocks.find((b) => b.kind === "error")?.text || "ei onnistunu";
     feedback(`Voe rähmä: ${reason}`, true);
@@ -127,19 +153,20 @@ async function openTab(app) {
   const table = result.output?.blocks.find((b) => b.kind === "table");
   const id = table?.rows[0]?.[0];
   if (id !== undefined) {
-    localStorage.setItem("piikki-asukas", String(id));
-    await loadPeople(app, String(id));
+    choose(id);
   }
+  localStorage.setItem("piikki-oma-nimi", name);
+  app.sync.reconnect();
   $("piikki-new-name").value = "";
   $("piikki-new").hidden = true;
   $("piikki-open").setAttribute("aria-expanded", "false");
-  await refresh(app);
-  feedback(`Tervetuloa Steissille, ${name}! Piikki on auki ja varattu tälle selaimelle, eikä kukaan muu voi valita sitä.`);
+  await update(app);
+  feedback(`Tervetuloa Steissille, ${name}! Piikki on auki ja varattu tälle selaimelle, eikä kukaa muu voi valita sitä.`);
 }
 
 function selectedPerson() {
-  const id = Number($("piikki-asukas").value);
-  return Number.isInteger(id) && id > 0 ? id : null;
+  const id = Number(wanted);
+  return wanted !== null && Number.isInteger(id) && id > 0 ? id : null;
 }
 
 async function addToTab(app, action) {
@@ -166,11 +193,14 @@ async function payEverything(app) {
 }
 
 async function send(app, route, name, korso, success) {
-  $("piikki-spede").textContent = spedeRoute(route, name);
-  $("piikki-korso").textContent = korso;
+  const routed = runRoute(app, route, name, korso);
+  if (!routed.ok) {
+    feedback(`Voe rähmä: ${routed.reason}`, true);
+    return;
+  }
   feedback("Lähetetään…");
   const started = performance.now();
-  const result = await app.change(korso);
+  const result = await app.change(routed.korso);
   const ms = (performance.now() - started).toFixed(0);
   if (!result.ok) {
     const reason = result.reason || result.output?.blocks.find((b) => b.kind === "error")?.text || "voe rähmä";
@@ -181,11 +211,89 @@ async function send(app, route, name, korso, success) {
   feedback(`${success} Meni ${where}, ${ms} ms.`);
 }
 
-function spedeRoute(route, name) {
+function runRoute(app, route, name, korso) {
+  const program = spedeRoute(route, name, korso);
+  $("piikki-spede").textContent = program;
+  const reply = app.spede(program);
+  if (!reply.ok) {
+    $("piikki-ast").textContent = `SpedeScript-virhe rivillä ${reply.error.line}: ${reply.error.message}`;
+    $("piikki-korso").textContent = "";
+    $("piikki-exit").textContent = "";
+    return { ok: false, reason: reply.error.message };
+  }
+  const run = reply.run;
+  $("piikki-ast").textContent = renderAst(run.program);
+  $("piikki-korso").textContent = run.output;
+  $("piikki-exit").textContent = `Exit code ${run.exit_code}`;
+  if (run.exit_code !== 0) {
+    return { ok: false, reason: `reitti päätty koodilla ${run.exit_code}: ${run.output.trim()}` };
+  }
+  return { ok: true, korso: run.output.trimEnd() };
+}
+
+function renderAst(program) {
+  const lines = ["Ohjelma"];
+  const children = [
+    ...program.declarations.map((d) => ({ declaration: d })),
+    { main: program.main },
+  ];
+  children.forEach((child, index) => {
+    const last = index === children.length - 1;
+    if (child.declaration) {
+      lines.push(`${last ? "└─" : "├─"} ${describeDeclaration(child.declaration)}`);
+    } else {
+      lines.push(`${last ? "└─" : "├─"} suottaapi olla`);
+      addStatements(lines, child.main, last ? "   " : "│  ");
+    }
+  });
+  return lines.join("\n");
+}
+
+function describeDeclaration(declaration) {
+  const value = declaration.value;
+  if (value.kind === "suottaapi") {
+    return `suottaapi ${declaration.name} = ${value.value}`;
+  }
+  const text = value.value.length > 48 ? `${value.value.slice(0, 48)}…` : value.value;
+  return `suattaapi ${declaration.name} = "${text.replaceAll("\n", "\\n")}"`;
+}
+
+function addStatements(lines, statements, indent) {
+  statements.forEach((statement, index) => {
+    const last = index === statements.length - 1;
+    const branch = `${indent}${last ? "└─" : "├─"} `;
+    const deeper = `${indent}${last ? "   " : "│  "}`;
+    if (statement.kind === "helvata") {
+      lines.push(`${branch}helvata (${describeExpression(statement.value)})`);
+    } else if (statement.kind === "voe_rahma") {
+      lines.push(`${branch}voe_rahma`);
+    } else {
+      lines.push(`${branch}nimittain (${describeExpression(statement.subject)})`);
+      statement.arms.forEach((arm, armIndex) => {
+        const armLast = armIndex === statement.arms.length - 1;
+        const label = arm.label.kind === "vuan_suattaapi_olla" ? "vuan_suattaapi_olla" : `suattaapi_olla_etta (${arm.label.value})`;
+        lines.push(`${deeper}${armLast ? "└─" : "├─"} ${label}`);
+        addStatements(lines, arm.body, `${deeper}${armLast ? "   " : "│  "}`);
+      });
+    }
+  });
+}
+
+function describeExpression(expression) {
+  if (expression.kind === "text") {
+    return `"${expression.value}"`;
+  }
+  return String(expression.value);
+}
+
+function spedeRoute(route, name, korso) {
+  const literal = korso.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\n");
   return [
     '#include "spedescriptlib.hpp"',
     "",
     `suottaapi reitti olla_vuan (${route})`,
+    "",
+    `suattaapi ${name} olla_vuan ("${literal}")`,
     "",
     "suottaapi olla",
     "  nimittain (reitti)",

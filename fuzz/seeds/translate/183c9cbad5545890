@@ -1,0 +1,12 @@
+YRITÄ
+    PAA steissin_piikki (asukas_id, selite, muutos_sentteinä)
+    NÄÄ VITUN (1, 'Koko baarin kierros', 50000);
+    JOS LÖYTYY (VALKKAA asukas_id TOST steissin_piikki
+                TIETSÄ MISS asukas_id ON NIINKU 1
+                PISTÄ PORUKOIHIN asukas_id
+                MUT VAA NE PORUKAT JOIL PALJONKS(muutos_sentteinä) ENEMMÄ KU 20000) NII
+        PERKELE 'Piikki täynnä!';
+    HOMMA SELVÄ;
+JOS KUSEE
+    OHO 'Kierros peruttiin, piikki ei kasvanut.';
+HOMMA SELVÄ;

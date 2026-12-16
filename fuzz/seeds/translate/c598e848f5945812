@@ -1,0 +1,7 @@
+-- Paikan nimi toimii avaimena. Jokainen paikka voi esiintyä vain kerran.
+DUUNAA TAULU mestat (
+    nimi LÄPPÄ(80) PÄÄAVAIN KATO ET (nimi ON JOKU NÄIST (
+        'Apteekki', 'Kauppa', 'Rautakauppa', 'Uimahalli', 'Sorsapuisto', 'Steissin pubi'
+    )),
+    osoite LÄPPÄ(160)
+);

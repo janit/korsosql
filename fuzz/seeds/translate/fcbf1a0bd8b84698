@@ -1,0 +1,11 @@
+-- Yksi rivi per tapahtuma Steissillä. Kotivarasto ei muutu pubiostoksesta.
+-- Osto kasvattaa velkaa (+), lyhennys pienentää sitä (−).
+-- Asukkaan velka on hänen tapahtumiensa summa sentteinä.
+DUUNAA TAULU steissin_piikki (
+    tunnus NUMERO PÄÄAVAIN,
+    asukas_id NUMERO PAKKO OLLA VIITTAA TOHON asukkaat(tunnus),
+    paikka LÄPPÄ(80) TIETSÄ 'Steissin pubi' PAKKO OLLA VIITTAA TOHON mestat(nimi),
+    selite LÄPPÄ(120) PAKKO OLLA,
+    muutos_sentteinä NUMERO PAKKO OLLA KATO ET (muutos_sentteinä <> 0),
+    lisätty AIKALEIMA TIETSÄ NYT() PAKKO OLLA
+);

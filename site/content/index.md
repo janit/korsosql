@@ -34,7 +34,7 @@ SE ON SIIN;
 
 - **Kääntäjä on Rustia**, käännetty WASMiks. Pyörii suoraan selaimessa, käytännössä rautaa vasten. Zero-cost abstraktioita, iha oikeesti.
 - **Kanta on [Turso](https://github.com/tursodatabase/turso)**, SQLite-yhteensopiva kanta Rustilla. Sekin pyörii selaimessa WASMina, in-memory, webscale.
-- **Muutokset liikkuu P2P:nä.** Samassa verkossa olevat selaimet löytää toisensa juoruamalla ja puhuu suoraan WebRTC:llä. Palvelin vaan allekirjottaa muutokset, ettei kukaan spede pääse sotkemaan. Täysin LEGACYLESS.
+- **Muutokset liikkuu P2P:nä.** Samassa verkossa olevat selaimet löytää toisensa juoruamalla ja puhuu suoraan WebRTC:llä. Palvelin vaan allekirjottaa muutokset, ettei kukaa spede pääse sotkemaan. Täysin LEGACYLESS.
 
 [Kokeile ite](/try/) selaimessa, siellä on valmiina Steissin piikki ja 1337 riviä dataa.
 

@@ -1,0 +1,37 @@
+[package]
+name = "korsosql-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+korsosql-translate = { path = "../translate" }
+korsosql-server = { path = "../server" }
+
+[[bin]]
+name = "translate"
+path = "fuzz_targets/translate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "stun"
+path = "fuzz_targets/stun.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "spede"
+path = "fuzz_targets/spede.rs"
+test = false
+doc = false
+bench = false

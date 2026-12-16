@@ -198,7 +198,8 @@ impl Lexer<'_> {
         let (start, line, column) = (self.offset(), self.line, self.column);
         let first = self.peek(0).unwrap_or('?');
         self.advance();
-        while self.peek(0).is_some_and(|c| c.is_alphanumeric() || c == '_') {
+        let belongs = |c: char| if first == '?' { c.is_ascii_digit() } else { c.is_alphanumeric() || c == '_' };
+        while self.peek(0).is_some_and(belongs) {
             self.advance();
         }
         let end = self.offset();

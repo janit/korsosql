@@ -1,0 +1,4 @@
+korsosql.256.fi {
+	encode zstd gzip
+	reverse_proxy 172.30.97.2:8097
+}

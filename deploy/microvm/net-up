@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+. /etc/korsosql/vm.env
+rule() {
+  local table="$1"; shift
+  iptables -t "$table" -C "$@" 2>/dev/null || iptables -t "$table" -I "$@"
+}
+ip link show korsovm0 >/dev/null 2>&1 || ip tuntap add dev korsovm0 mode tap user korsovm
+ip addr replace 172.30.97.1/30 dev korsovm0
+ip link set korsovm0 up
+rule filter INPUT -i korsovm0 -j DROP
+rule filter INPUT -i korsovm0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+rule filter FORWARD -i korsovm0 -m conntrack ! --ctstate ESTABLISHED,RELATED -j DROP
+rule nat PREROUTING -d "$PUBLIC_IP" -p udp --dport 3478 -j DNAT --to-destination 172.30.97.2:3478

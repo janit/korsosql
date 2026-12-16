@@ -49,6 +49,27 @@ Luvat:
 
 Palvelin rajottaa muutokset kahteen sekunnissa per verkko (purskeena kymmenen), max 8 kt per muutos, max 16 yhteyttä per verkko ja 1000 yhteensä. Päivän muutoksille on varattu 4 megatavua ja oletuksena max 5000 muutosta. Kun raja tulee vastaan, Steissin pubi menee kiinni ja muutoksia ei oteta vastaan ennen yön nollausta.
 
+## SpedeScript-tulkki
+
+Piikki Pron bäkkäri on [SpedeScriptiä](https://github.com/janit/spedescript). `translate/src/spede.rs` on tulkki, joka parsii SpedeScript-ohjelman syntaksipuuks ja ajaa sen niinku C++ ajais `spedescriptlib.hpp`:n kanssa: `nimittain` hyppää ekaan täsmäävään `suattaapi_olla_etta`-haaraan tai `vuan_suattaapi_olla`an, haarat valuu seuraavaan, `helvata` tulostaa ja katkasee, ja `voe_rahma` tulostaa "Voe rähmä" ja lopettaa koodilla 1. Tulkkia on verrattu oikeisiin käännettyihin ohjelmiin satunnaisilla ohjelmilla.
+
+## Testaus, fuzzaus ja todistukset
+
+```
+cargo test
+cargo +nightly fuzz run translate fuzz/corpus/translate fuzz/seeds/translate -- -dict=fuzz/korsosql.dict
+cargo +nightly fuzz run spede fuzz/corpus/spede fuzz/seeds/spede -- -dict=fuzz/spede.dict
+cargo +nightly fuzz run stun fuzz/corpus/stun fuzz/seeds/stun
+cargo kani -p korsosql-translate --lib
+cargo kani -p korsosql-server --lib
+```
+
+Fuzz-kohteet tsekkaa, ettei kääntäjä ikinä paniikkaa, ettei tuotettu SQL sisällä puolipisteitä tai kommentteja lainausten ulkopuolella, että jokane lause alkaa sillä verbillä mikä sen toiminto väittää, ja että kirjotus menee just siihen tauluun minkä lupatarkistus näki. Kani todistaa lainausmerkkien sulkeutumisen, lupasäännöt, STUN-vastauksen koon, nopeusrajan pysymisen rajoissa ja SpedeScriptin `nimittain`-semantiikan.
+
+## MicroVM
+
+`deploy/microvm/` sisältää valmiin pystytyksen, jossa palvelin pyörii Firecracker-microVM:ssä: oma kernel, read-only juuritiedostojärjestelmä, palvelin PID 1:nä ja verkko, josta VM ei pääse ottaa yhteyttä minnekään. `deploy/microvm/deploy.sh` hoitaa pystytyksen ja palaa vanhaan palveluun, jos VM ei vastaa.
+
 ## Buildaus
 
 Tarvitaan Rust (`wasm32-unknown-unknown`-targetilla), npm ja uv.

@@ -1,0 +1,8 @@
+-- Asukas voi käydä samassa paikassa monta kertaa.
+DUUNAA TAULU käynnit (
+    tunnus NUMERO PÄÄAVAIN,
+    asukas_id NUMERO PAKKO OLLA VIITTAA TOHON asukkaat(tunnus),
+    paikka LÄPPÄ(80) PAKKO OLLA VIITTAA TOHON mestat(nimi),
+    saapumisaika AIKALEIMA TIETSÄ NYT() PAKKO OLLA,
+    lähtöaika AIKALEIMA KATO ET (lähtöaika >= saapumisaika)
+);

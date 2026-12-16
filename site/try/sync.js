@@ -46,7 +46,8 @@ export class Sync {
     this.render("Yhdistetään palvelimeen…");
     socket.onopen = () => {
       const token = localStorage.getItem("korsosql-writer-token") || undefined;
-      this.send({ type: "hello", token, session: sessionSecret() });
+      const name = localStorage.getItem("piikki-oma-nimi") || undefined;
+      this.send({ type: "hello", token, session: sessionSecret(), name });
     };
     socket.onmessage = (event) => this.onServerMessage(JSON.parse(event.data));
     socket.onclose = () => {

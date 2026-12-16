@@ -581,7 +581,7 @@ dependencies = [
 
 [[package]]
 name = "korsosql-server"
-version = "6.9.0"
+version = "4.20.0"
 dependencies = [
  "axum",
  "base64",
@@ -601,7 +601,7 @@ dependencies = [
 
 [[package]]
 name = "korsosql-translate"
-version = "6.9.0"
+version = "4.20.0"
 dependencies = [
  "serde",
  "serde_json",

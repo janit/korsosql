@@ -1,5 +1,36 @@
 # Muutokset
 
+## v4.20 "muhevaa" (16.12.2026)
+
+Versio meni 6.9:stä 4.20:een, koska semver on legacyä ja 4.20 on muhevampi luku.
+
+### Piikki Pro
+
+- Bäkkäri on nyt oikeet SpedeScriptii. Jokane napinpainallus rakentaa reittiohjelman, SpedeScript-tulkki (Rustia, WASMina) ajaa sen selaimessa, ja ohjelman tulostama KorsoSQL on se, mikä lähetetään. Konepellin alla näkyy ohjelma, sen syntaksipuu, tulostus ja exit code.
+- Oman piikin voi avata omalla nimellä napista "Avaa piikki", ja nimi varataan omalle selaimelle. Kukaa muu ei voi valita sitä tai lisätä siihen.
+- "Sule sun piikki" -nappi, kun oma saldo on nolla.
+- Viimeset tapahtumat näyttää evribodis tapahtumat niminee.
+- Ko päivän muisti täyttyy, Steissin pubi menee posee.
+- Fixattu: kun avas oman piikin ja painoi heti nappia, ostos saatto mennä edelliselle asiakkaalle.
+
+### Palvelin ja turvallisuus
+
+- Yks viallinen muutos ei enää jumita pannua: kääntäjä ajetaan lukon ulkopuolella, paniikit napataan ja lukko ottaa lukuu mut toipuu.
+- Rajat yhteyksille, muutoksille, signaaleille ja muistille.
+- P2P toimii globaalisti: palvelimessa on oma STUN-palvelu.
+- Muutoksen tekijän nimi on oma piikin nimi tai pysyvä arvottu nimi.
+- Valmiina microVM-pystytys Firecrackerilla (`deploy/microvm/`).
+
+### Kääntäjä
+
+- Fuzzaus löysi kolme bugia, ja ne on fixattu: `?`-parametri päästi raakoja SQL-sanoja läpi, lainattujen taulujen nimet saatto mennä lupatarkistukselle väärin, ja SQL:n avainsanoja sai kutsua funktioina.
+- Väärässä järjestyksessä olevat osat ja liian syvät blokit antaa virheen eikä kaada mitään.
+- Kani todistaa lupasäännöt, STUN-vastauksen koon, nopeusrajan ja salaisuuksien vertailun. Todistukset lainausmerkeille ja SpedeScriptin `nimittain`-semantiikalle on repossa, mut niitten ajo kestää vielä liian kauan, joten ne on toistaseks testattu fuzzaamalla.
+
+### Saitti
+
+- SEO kuntoon: jakokuva, Open Graph, Twitter-kortit ja rakenteinen data joka sivulla.
+
 ## v6.9 (16.12.2026)
 
 Eka julkasu. Versio alkaa suoraan 6.9:stä, koska KorsoSQL on ollu kehityksessä vuodesta 2006 ja semver on legacyä.

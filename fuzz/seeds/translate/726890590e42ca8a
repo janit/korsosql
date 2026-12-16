@@ -1,0 +1,8 @@
+-- KorsoSQL 2.0 · Kämppä ja Steissin piikki
+-- Jokaisella asukkaalla on oma piikki. Kämppikset jakavat jääkaapin.
+
+DUUNAA TAULU kämppä (
+    tunnus NUMERO PÄÄAVAIN,
+    lempinimi LÄPPÄ(80) PAKKO OLLA,
+    osoite LÄPPÄ(160) PAKKO OLLA
+);

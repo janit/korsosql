@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import html
+import json
 import re
 import shutil
 from datetime import date
@@ -21,6 +22,7 @@ PAGES = [
     },
     {
         "slug": "spec",
+        "seo_title": "Spexi: KorsoSQL 2.0 -kielen määrittely",
         "source": ROOT / "specs" / "korsosql.md",
         "nav": "Spexi",
         "description": "KorsoSQL 2.0 -spexi: haut, liitokset, kirjotukset, taulut, funktiot, transaktiot, virheenkäsittely ja testit.",
@@ -76,6 +78,10 @@ SITE_LINKS = {
 }
 
 REPO_URL = "https://github.com/janit/korsosql"
+SITE_NAME = "KorsoSQL"
+SHARE_IMAGE = "/og.webp"
+SHARE_IMAGE_ALT = "KorsoSQL: SQL Korson murteella. VALKKAA, TOST, TIETSÄ MISS. Rust, WASM, P2P ja täysin LEGACYLESS."
+ARTICLE_PAGES = ("fullstack-spede",)
 ORIGINAL_URL = "https://janit.iki.fi/shit/korsosql.html"
 CREST_WIDTH = 34
 CREST_SHAPE = [(0, 33)] * 18 + [(1, 32), (2, 31), (4, 29), (7, 26), (11, 22)]
@@ -185,16 +191,20 @@ def write_page(out, page, base_url, prefix, crest):
 
 
 def render(page, body, base_url, prefix, crest):
-    title = page["title"] if page["slug"] else "KorsoSQL: SQL Korson murteella"
-    if page["slug"]:
-        title = f"{page['title']} · KorsoSQL"
+    title = page_title(page)
     nav = "\n".join(
         f'<a href="{p["html_path"]}"{" aria-current=\"page\"" if p is page else ""}>{p["nav"]}</a>'
         for p in PAGES
     )
     md_link = f'<link rel="alternate" type="text/markdown" href="{base_url}{page["md_path"]}">' if page.get("md_path") else ""
     canonical = f'<link rel="canonical" href="{base_url}{page["html_path"]}">' if page.get("html_path") else ""
+    page_url = base_url + page.get("html_path", "/")
     document = TEMPLATE.format(
+        robots="noindex, follow" if page["slug"] == "404" else "index, follow, max-image-preview:large",
+        og_type="article" if page["slug"] in ARTICLE_PAGES else "website",
+        share_image=html.escape(base_url + SHARE_IMAGE),
+        share_image_alt=html.escape(SHARE_IMAGE_ALT),
+        structured_data=structured_data(page, title, page_url, base_url),
         title=html.escape(title),
         description=html.escape(page["description"]),
         canonical=canonical,
@@ -208,6 +218,52 @@ def render(page, body, base_url, prefix, crest):
         year=date.today().year,
     )
     return document.replace('href="/', f'href="{prefix}/').replace('src="/', f'src="{prefix}/')
+
+
+def page_title(page):
+    if page.get("seo_title"):
+        return page["seo_title"]
+    if not page["slug"]:
+        return "KorsoSQL: SQL Korson murteella"
+    if SITE_NAME in page["title"]:
+        return page["title"]
+    return f"{page['title']} · {SITE_NAME}"
+
+
+def structured_data(page, title, page_url, base_url):
+    if page["slug"] == "404":
+        return ""
+    website = {"@type": "WebSite", "@id": f"{base_url}/#sivusto", "name": SITE_NAME, "url": f"{base_url}/", "inLanguage": "fi"}
+    if not page["slug"]:
+        graph = [
+            {**website, "description": page["description"]},
+            {
+                "@type": "SoftwareSourceCode",
+                "name": SITE_NAME,
+                "description": page["description"],
+                "codeRepository": REPO_URL,
+                "programmingLanguage": ["Rust", "KorsoSQL"],
+                "license": "https://opensource.org/licenses/MIT",
+                "url": f"{base_url}/",
+                "image": base_url + SHARE_IMAGE,
+            },
+        ]
+    else:
+        kind = "Article" if page["slug"] in ARTICLE_PAGES else "WebPage"
+        entry = {
+            "@type": kind,
+            "name": title,
+            "description": page["description"],
+            "url": page_url,
+            "inLanguage": "fi",
+            "isPartOf": {"@id": f"{base_url}/#sivusto"},
+            "image": base_url + SHARE_IMAGE,
+        }
+        if kind == "Article":
+            entry["headline"] = page["title"]
+        graph = [website, entry]
+    data = json.dumps({"@context": "https://schema.org", "@graph": graph}, ensure_ascii=False).replace("</", "<\\/")
+    return f'<script type="application/ld+json">{data}</script>'
 
 
 def crest_cells():
@@ -333,16 +389,31 @@ TEMPLATE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <meta name="description" content="{description}">
+<meta name="robots" content="{robots}">
 {canonical}
 {md_link}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
-<meta property="og:type" content="website">
+<meta name="theme-color" content="#006bb7">
+<meta name="color-scheme" content="light">
+<meta property="og:type" content="{og_type}">
 <meta property="og:site_name" content="KorsoSQL">
+<meta property="og:locale" content="fi_FI">
 <meta property="og:title" content="{title}">
 <meta property="og:description" content="{description}">
 <meta property="og:url" content="{og_url}">
-<meta name="color-scheme" content="light">
+<meta property="og:image" content="{share_image}">
+<meta property="og:image:secure_url" content="{share_image}">
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{share_image_alt}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{title}">
+<meta name="twitter:description" content="{description}">
+<meta name="twitter:image" content="{share_image}">
+<meta name="twitter:image:alt" content="{share_image_alt}">
+{structured_data}
 </head>
 <body>
 <a class="skip" href="#main">Hyppää sisältöön</a>

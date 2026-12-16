@@ -1,0 +1,11 @@
+#include "spedescriptlib.hpp"
+suottaapi reitti olla_vuan (201)
+suattaapi biljardi olla_vuan ("x")
+suottaapi olla
+  nimittain (reitti)
+    suattaapi_olla_etta (201)
+      helvata (biljardi)
+    vuan_suattaapi_olla
+      voe_rahma
+  eheheh
+eheheh

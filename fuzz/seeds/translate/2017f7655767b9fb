@@ -1,0 +1,4 @@
+VALKKAA a.nimi, k.lempinimi, k.osoite
+TOST asukkaat NIINKU a
+OTTAA MESSIIN kämppä NIINKU k SILLEE ET k.tunnus ON NIINKU a.kämppä_id
+TIETSÄ MISS k.lempinimi ON NIINKU 'Läävä';

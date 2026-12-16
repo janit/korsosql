@@ -1,0 +1,10 @@
+YRITÄ
+    VAIHA velat PISTÄ määrä = määrä + 20
+    TIETSÄ MISS tunnus ON NIINKU 1;
+    JOS LÖYTYY (VALKKAA * TOST velat
+                TIETSÄ MISS tunnus ON NIINKU 1 JA TIETSÄ määrä > 25) NII
+        PERKELE 'Nyt meni yli!';
+    HOMMA SELVÄ;
+JOS KUSEE
+    OHO 'Peruttiin koko säätö.';
+HOMMA SELVÄ;

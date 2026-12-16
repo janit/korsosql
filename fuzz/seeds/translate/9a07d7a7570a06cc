@@ -1,0 +1,6 @@
+NY LÄHTEE;
+PAA steissin_piikki (asukas_id, selite, muutos_sentteinä)
+NÄÄ VITUN (2, 'Kahvi ja sämpylä', 550);
+PAA steissin_piikki (asukas_id, selite, muutos_sentteinä)
+NÄÄ VITUN (2, 'Piikin lyhennys', -550);
+SE ON SIIN;

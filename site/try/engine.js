@@ -36,9 +36,9 @@ export async function startEngine() {
   if (!window.crossOriginIsolated) {
     throw new Error("selain ei anna käyttää jaettua muistia. Sivu pitää avata https:n tai localhostin kautta.");
   }
-  const translate = await loadTranslator(new URL("./korsosql.wasm", import.meta.url));
+  const { translate, spede } = await loadTranslator(new URL("./korsosql.wasm", import.meta.url));
   const { connect } = await import(new URL("../vendor/turso/turso.js", import.meta.url).href);
-  const app = new App(translate, connect);
+  const app = new App(translate, connect, spede);
   await app.start();
   return app;
 }
@@ -54,7 +54,15 @@ async function loadTranslator(url) {
     new Uint8Array(exports.memory.buffer, pointer, bytes.length).set(bytes);
     return [pointer, size];
   };
-  return (source, now, owner) => {
+  const result = (length) => JSON.parse(decoder.decode(new Uint8Array(exports.memory.buffer, exports.korso_result(), length).slice()));
+  const spede = (source) => {
+    const sourceBytes = encoder.encode(source);
+    const [sourcePointer, sourceSize] = write(sourceBytes);
+    const length = exports.korso_spede(sourcePointer, sourceBytes.length);
+    exports.korso_free(sourcePointer, sourceSize);
+    return result(length);
+  };
+  const translate = (source, now, owner) => {
     const sourceBytes = encoder.encode(source);
     const nowBytes = encoder.encode(now || "");
     const ownerBytes = encoder.encode(owner || "");
@@ -72,14 +80,15 @@ async function loadTranslator(url) {
     exports.korso_free(sourcePointer, sourceSize);
     exports.korso_free(nowPointer, nowSize);
     exports.korso_free(ownerPointer, ownerSize);
-    const json = decoder.decode(new Uint8Array(exports.memory.buffer, exports.korso_result(), length).slice());
-    return JSON.parse(json);
+    return result(length);
   };
+  return { translate, spede };
 }
 
 export class App {
-  constructor(translate, connect) {
+  constructor(translate, connect, spede) {
     this.translate = translate;
+    this.spede = spede;
     this.connect = connect;
     this.db = null;
     this.queue = Promise.resolve();

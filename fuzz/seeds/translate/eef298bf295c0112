@@ -1,0 +1,7 @@
+-- Yhdellä käynnillä voi olla useita ostoksia, kuten uimahallin pääsylippu tai nauloja.
+DUUNAA TAULU ostokset (
+    tunnus NUMERO PÄÄAVAIN,
+    käynti_id NUMERO PAKKO OLLA VIITTAA TOHON käynnit(tunnus),
+    tuote LÄPPÄ(120) PAKKO OLLA,
+    hinta_sentteinä NUMERO PAKKO OLLA KATO ET (hinta_sentteinä >= 0)
+);

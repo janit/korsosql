@@ -1,6 +1,6 @@
 [package]
 name = "korsosql-server"
-version = "6.9.0"
+version = "4.20.0"
 edition = "2021"
 description = "Serves the KorsoSQL site and shares changes between browsers"
 publish = false
@@ -20,3 +20,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "signal", "net"] }
 tower-http = { version = "0.6", features = ["compression-gzip", "compression-br", "set-header"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

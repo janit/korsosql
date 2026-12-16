@@ -1,0 +1,4 @@
+VALKKAA k.lempimppä_id NTTAA TOHON kämppä(tunnus),
+    laji REINDEX(80) PAKKO OLLppä_id NUMERO PAKKO OLLA VIITTAA TOHON kämppä(tunnus),
+    laji LÄPPÄ(80) PAKKO OLLA,
+    ostos_id NUMERO VIIä ALAS;

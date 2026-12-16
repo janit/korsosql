@@ -1,0 +1,8 @@
+VALKKAA HUUDA('moro') NIINKU huuto,
+    KUISKAA('MORO') NIINKU kuiskaus,
+    PÄTKÄ('Steissi', 1, 4) NIINKU pätkä,
+    FIKSAA('katso, safka ja alko ei kelpaa yksin') NIINKU fiksattu,
+    KUINKAPITKÄ('Häkkinen') NIINKU pituus,
+    SAATANAST() NIINKU saatanasti,
+    SIMOSTI() NIINKU simosti,
+    NYT() NIINKU nyt;

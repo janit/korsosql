@@ -1,0 +1,9 @@
+-- Safkat lasketaan kappaleina. Saman merkin eri päiväykset saavat omat rivinsä.
+DUUNAA TAULU safkat (
+    tunnus NUMERO PÄÄAVAIN,
+    kämppä_id NUMERO PAKKO OLLA VIITTAA TOHON kämppä(tunnus),
+    laji LÄPPÄ(80) PAKKO OLLA,
+    ostos_id NUMERO VIITTAA TOHON ostokset(tunnus),
+    määrä NUMERO PAKKO OLLA KATO ET (määrä >= 0),
+    viimeinen_käyttöpäivä PÄIVÄ PAKKO OLLA
+);

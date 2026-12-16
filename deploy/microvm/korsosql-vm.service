@@ -1,0 +1,47 @@
+[Unit]
+Description=korsosql - KorsoSQL in a Firecracker microVM
+Documentation=https://github.com/janit/korsosql
+After=network-online.target
+Wants=network-online.target
+Conflicts=korsosql.service
+
+[Service]
+Type=simple
+User=korsovm
+Group=korsovm
+SupplementaryGroups=kvm
+RuntimeDirectory=korsosql-vm
+RuntimeDirectoryMode=0700
+ExecStartPre=+/usr/local/lib/korsosql-vm/net-up
+ExecStartPre=+/usr/local/lib/korsosql-vm/write-config
+ExecStart=/opt/korsosql-vm/firecracker --no-api --config-file /run/korsosql-vm/config.json --level Warning
+ExecStopPost=+/usr/local/lib/korsosql-vm/net-down
+Restart=always
+RestartSec=3
+RestartPreventExitStatus=2
+MemoryMax=512M
+TasksMax=64
+LimitNOFILE=1024
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=/dev/kvm rw
+DeviceAllow=/dev/net/tun rw
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

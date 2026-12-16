@@ -1,0 +1,6 @@
+VALKKAA k.lempinimi, PALJONKS(b.määrä) NIINKU kylmiä
+TOST alkot NIINKU b
+OTTAA MESSIIN kämppä NIINKU k SILLEE ET k.tunnus ON NIINKU b.kämppä_id
+TIETSÄ MISS b.kylmä ON NIINKU JOO
+PISTÄ PORUKOIHIN k.tunnus, k.lempinimi
+JA NIINKO JÄRJESTYKSES kylmiä ALAS;

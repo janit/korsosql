@@ -1,0 +1,4 @@
+VALKKAA laji, määrä, viimeinen_käyttöpäivä
+TOST safkat
+TIETSÄ MISS viimeinen_käyttöpäivä ON JOSSAI VÄLIL '2026-12-01' JA TIETSÄ '2026-12-31'
+JA NIINKO JÄRJESTYKSES viimeinen_käyttöpäivä;

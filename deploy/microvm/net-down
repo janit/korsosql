@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -uo pipefail
+. /etc/korsosql/vm.env
+gone() {
+  local table="$1"; shift
+  while iptables -t "$table" -C "$@" 2>/dev/null; do iptables -t "$table" -D "$@"; done
+}
+gone nat PREROUTING -d "$PUBLIC_IP" -p udp --dport 3478 -j DNAT --to-destination 172.30.97.2:3478
+gone filter FORWARD -i korsovm0 -m conntrack ! --ctstate ESTABLISHED,RELATED -j DROP
+gone filter INPUT -i korsovm0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+gone filter INPUT -i korsovm0 -j DROP
+ip link del korsovm0 2>/dev/null || true

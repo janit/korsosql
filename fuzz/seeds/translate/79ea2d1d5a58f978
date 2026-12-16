@@ -1,0 +1,7 @@
+VALKKAA a.nimi, PYÖRISTÄ(PALJONKS(p.muutos_sentteinä) / 100.0, 2) NIINKU velka_euroina
+TOST steissin_piikki NIINKU p
+OTTAA MESSIIN asukkaat NIINKU a SILLEE ET a.tunnus ON NIINKU p.asukas_id
+PISTÄ PORUKOIHIN a.tunnus, a.nimi
+MUT VAA NE PORUKAT JOIL PALJONKS(p.muutos_sentteinä) ENEMMÄ KU 0
+JA NIINKO JÄRJESTYKSES velka_euroina ALAS
+MUT VAA 10;

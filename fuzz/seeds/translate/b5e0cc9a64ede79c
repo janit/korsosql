@@ -1,0 +1,10 @@
+-- Yksi rivi per erä. Määrä kertoo, montako pulloa tai tölkkiä on jäljellä.
+DUUNAA TAULU alkot (
+    tunnus NUMERO PÄÄAVAIN,
+    kämppä_id NUMERO PAKKO OLLA VIITTAA TOHON kämppä(tunnus),
+    merkki LÄPPÄ(80) PAKKO OLLA,
+    tilavuus_ml NUMERO PAKKO OLLA KATO ET (tilavuus_ml > 0),
+    ostos_id NUMERO VIITTAA TOHON ostokset(tunnus),
+    määrä NUMERO PAKKO OLLA KATO ET (määrä >= 0),
+    kylmä JOO TAI EI TIETSÄ VITUT PAKKO OLLA
+);

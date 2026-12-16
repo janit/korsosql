@@ -1,0 +1,28 @@
+DUUNAA TAULU käyttäjät (
+    tunnus NUMERO PÄÄAVAIN,
+    nimi LÄPPÄ(100) PAKKO OLLA,
+    sähköposti LÄPPÄ(255) AINOO LAATUAAN,
+    lisätty AIKALEIMA TIETSÄ NYT()
+);
+
+DUUNAA TAULU velat (
+    tunnus NUMERO PÄÄAVAIN,
+    käyttäjä NUMERO PAKKO OLLA VIITTAA TOHON käyttäjät(tunnus),
+    määrä PILKKUNUMERO(10, 2) PAKKO OLLA KATO ET (määrä >= 0),
+    maksettu JOO TAI EI TIETSÄ VITUT PAKKO OLLA
+);
+
+PAA käyttäjät (tunnus, nimi, sähköposti)
+NÄÄ VITUN (1, 'Häkkinen', 'häkkinen@example.org'), (2, 'Mäkinen', EMT);
+
+PAA velat (tunnus, käyttäjä, määrä)
+NÄÄ VITUN (1, 1, 10), (2, 1, 15), (3, 2, 5);
+
+VALKKAA k.nimi, PALJONKS(v.määrä) NIINKU yhteensä
+TOST käyttäjät NIINKU k
+OTTAA MESSIIN velat NIINKU v SILLEE ET v.käyttäjä ON NIINKU k.tunnus
+TIETSÄ MISS v.maksettu ON NIINKU VITUT
+PISTÄ PORUKOIHIN k.tunnus, k.nimi
+MUT VAA NE PORUKAT JOIL PALJONKS(v.määrä) AINASKI 25
+JA NIINKO JÄRJESTYKSES yhteensä ALAS, k.nimi YLÖS
+MUT VAA 10;

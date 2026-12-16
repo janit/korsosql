@@ -1,0 +1,14 @@
+SOVITAA ET velat NIINKU (
+    VALKKAA asukas_id, PALJONKS(muutos_sentteinä) NIINKU sentit
+    TOST steissin_piikki
+    PISTÄ PORUKOIHIN asukas_id
+)
+VALKKAA a.nimi, v.sentit,
+    KATO
+        JOS v.sentit EI AINASKAA 0 NII 'Puhtaat paperit'
+        JOS v.sentit VÄHEMMÄ KU 3000 NII 'Vähän velkaa'
+        MUUTE 'Kusessa'
+    HOMMA SELVÄ NIINKU tilanne
+TOST velat NIINKU v
+OTTAA MESSIIN asukkaat NIINKU a SILLEE ET a.tunnus ON NIINKU v.asukas_id
+JA NIINKO JÄRJESTYKSES v.sentit ALAS;

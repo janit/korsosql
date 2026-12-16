@@ -1,0 +1,73 @@
+-- KorsoSQL 2.0 · Kämppä ja Steissin piikki
+-- Jokaisella asukkaalla on oma piikki. Kämppikset jakavat jääkaapin.
+
+DUUNAA TAULU kämppä (
+    tunnus NUMERO PÄÄAVAIN,
+    lempinimi LÄPPÄ(80) PAKKO OLLA,
+    osoite LÄPPÄ(160) PAKKO OLLA
+);
+
+DUUNAA TAULU asukkaat (
+    tunnus NUMERO PÄÄAVAIN,
+    nimi LÄPPÄ(80) PAKKO OLLA,
+    kämppä_id NUMERO PAKKO OLLA VIITTAA TOHON kämppä(tunnus),
+    omistaja LÄPPÄ(32)
+);
+
+-- Paikan nimi toimii avaimena. Jokainen paikka voi esiintyä vain kerran.
+DUUNAA TAULU mestat (
+    nimi LÄPPÄ(80) PÄÄAVAIN KATO ET (nimi ON JOKU NÄIST (
+        'Apteekki', 'Kauppa', 'Rautakauppa', 'Uimahalli', 'Sorsapuisto', 'Steissin pubi'
+    )),
+    osoite LÄPPÄ(160)
+);
+
+-- Asukas voi käydä samassa paikassa monta kertaa.
+DUUNAA TAULU käynnit (
+    tunnus NUMERO PÄÄAVAIN,
+    asukas_id NUMERO PAKKO OLLA VIITTAA TOHON asukkaat(tunnus),
+    paikka LÄPPÄ(80) PAKKO OLLA VIITTAA TOHON mestat(nimi),
+    saapumisaika AIKALEIMA TIETSÄ NYT() PAKKO OLLA,
+    lähtöaika AIKALEIMA KATO ET (lähtöaika >= saapumisaika)
+);
+
+-- Yhdellä käynnillä voi olla useita ostoksia, kuten uimahallin pääsylippu tai nauloja.
+DUUNAA TAULU ostokset (
+    tunnus NUMERO PÄÄAVAIN,
+    käynti_id NUMERO PAKKO OLLA VIITTAA TOHON käynnit(tunnus),
+    tuote LÄPPÄ(120) PAKKO OLLA,
+    hinta_sentteinä NUMERO PAKKO OLLA KATO ET (hinta_sentteinä >= 0)
+);
+
+-- Yksi rivi per erä. Määrä kertoo, montako pulloa tai tölkkiä on jäljellä.
+DUUNAA TAULU alkot (
+    tunnus NUMERO PÄÄAVAIN,
+    kämppä_id NUMERO PAKKO OLLA VIITTAA TOHON kämppä(tunnus),
+    merkki LÄPPÄ(80) PAKKO OLLA,
+    tilavuus_ml NUMERO PAKKO OLLA KATO ET (tilavuus_ml > 0),
+    ostos_id NUMERO VIITTAA TOHON ostokset(tunnus),
+    määrä NUMERO PAKKO OLLA KATO ET (määrä >= 0),
+    kylmä JOO TAI EI TIETSÄ VITUT PAKKO OLLA
+);
+
+-- Safkat lasketaan kappaleina. Saman merkin eri päiväykset saavat omat rivinsä.
+DUUNAA TAULU safkat (
+    tunnus NUMERO PÄÄAVAIN,
+    kämppä_id NUMERO PAKKO OLLA VIITTAA TOHON kämppä(tunnus),
+    laji LÄPPÄ(80) PAKKO OLLA,
+    ostos_id NUMERO VIITTAA TOHON ostokset(tunnus),
+    määrä NUMERO PAKKO OLLA KATO ET (määrä >= 0),
+    viimeinen_käyttöpäivä PÄIVÄ PAKKO OLLA
+);
+
+-- Yksi rivi per tapahtuma Steissillä. Kotivarasto ei muutu pubiostoksesta.
+-- Osto kasvattaa velkaa (+), lyhennys pienentää sitä (−).
+-- Asukkaan velka on hänen tapahtumiensa summa sentteinä.
+DUUNAA TAULU steissin_piikki (
+    tunnus NUMERO PÄÄAVAIN,
+    asukas_id NUMERO PAKKO OLLA VIITTAA TOHON asukkaat(tunnus),
+    paikka LÄPPÄ(80) TIETSÄ 'Steissin pubi' PAKKO OLLA VIITTAA TOHON mestat(nimi),
+    selite LÄPPÄ(120) PAKKO OLLA,
+    muutos_sentteinä NUMERO PAKKO OLLA KATO ET (muutos_sentteinä <> 0),
+    lisätty AIKALEIMA TIETSÄ NYT() PAKKO OLLA
+);

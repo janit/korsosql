@@ -1,0 +1,6 @@
+DUUNAA TAULU asukkaat (
+    tunnus NUMERO PÄÄAVAIN,
+    nimi LÄPPÄ(80) PAKKO OLLA,
+    kämppä_id NUMERO PAKKO OLLA VIITTAA TOHON kämppä(tunnus),
+    omistaja LÄPPÄ(32)
+);

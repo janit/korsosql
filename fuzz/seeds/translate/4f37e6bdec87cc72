@@ -1,0 +1,7 @@
+VALKKAA määrä,
+    KATO
+        JOS maksettu NII 'Maksettu'
+        JOS määrä AINASKI 100 NII 'Kusessa'
+        MUUTE 'Vähän velkaa'
+    HOMMA SELVÄ NIINKU tilanne
+TOST velat;

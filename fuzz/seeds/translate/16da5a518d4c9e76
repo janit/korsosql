@@ -1,0 +1,8 @@
+VALKKAA a.nimi
+TOST asukkaat NIINKU a
+TIETSÄ MISS EI KYL LÖYTYY (
+    VALKKAA 1 TOST käynnit NIINKU k
+    TIETSÄ MISS k.asukas_id ON NIINKU a.tunnus
+    JA TIETSÄ k.paikka ON NIINKU 'Uimahalli'
+)
+JA NIINKO JÄRJESTYKSES a.nimi;

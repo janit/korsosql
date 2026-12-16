@@ -9,7 +9,7 @@ SQL-sanat on otettu Turson SQL-parserin 151 avainsanasta ja SQLite-murteen sisä
 1. **Tsekkaa alla oleva taulukko "Korso-sanat, jotka on jo käytössä"** ennen ku valitset sanan. Sanaa saa käyttää uudestaan vaan, jos kielioppi ei ikinä voi sekottaa kahta käyttöä keskenään, esim. modifier, joka tulee vaan heti `PAA`:n perään.
 2. **Fraasit täsmätään kielioppipaikan mukaan** (spexi, osio 2). Sanan saa käyttää uudessa fraasissa, jos uus fraasi ei voi tulla samaan kohtaan ku vanha.
 3. **Ääkkösiä ei riisuta.** `PAA` ja `PÄÄ` on eri sanat, samoin `lisätty` ja `lisatty`.
-4. **Tavalliset suomen sanat pakottaa lainausmerkit.** Taulu tai sarake, jonka nimi on avainsana, pitää lainata. Valitse mieluummin sanoja, joita kukaan ei käytä niminä. `NUMERO` ja `PÄIVÄ` on jo tällasia.
+4. **Tavalliset suomen sanat pakottaa lainausmerkit.** Taulu tai sarake, jonka nimi on avainsana, pitää lainata. Valitse mieluummin sanoja, joita kukaa ei käytä niminä. `NUMERO` ja `PÄIVÄ` on jo tällasia.
 5. **Sana, joka voi lopettaa lausekkeen, ei saa aloittaa lauseketta.** Esimerkiks uus avainsana ei saa olla myös funktion nimi.
 
 ## Korso-sanat, jotka on jo käytössä
@@ -174,7 +174,7 @@ SQL-sanat on otettu Turson SQL-parserin 151 avainsanasta ja SQLite-murteen sisä
 | `CREATE VIRTUAL TABLE` | | puuttuu | Taulu, jonka rivit tulee laajennuksesta (tekstihaku, CSV, …). |
 | `TEMP`, `TEMPORARY` | | puuttuu | Juttu, joka katoo ku yhteys suljetaan. |
 | `REPLACE INTO` | | puuttuu | Lisää rivin ja poistaa ensin vanhan samalla avaimella. |
-| `INSERT ... DEFAULT VALUES` | | puuttuu | Lisää yhen rivin, jossa jokainen sarake on oletusarvossa. |
+| `INSERT ... DEFAULT VALUES` | | puuttuu | Lisää yhen rivin, jossa jokane sarake on oletusarvossa. |
 | `PRAGMA` | | puuttuu | Lukee tai muuttaa kannan asetuksen. |
 | `ANALYZE` | | puuttuu | Kerää tilastoja, jotka auttaa valitsemaan indeksit. |
 | `VACUUM` | | puuttuu | Rakentaa kantatiedoston uusiks ja vapauttaa tyhjän tilan. |
@@ -221,7 +221,7 @@ SQL-sanat on otettu Turson SQL-parserin 151 avainsanasta ja SQLite-murteen sisä
 | `LEFT JOIN` | `OTTAA VASEMMALT KAIKKI MESSIIN` | on | Vasemman taulun kaikki rivit. |
 | `RIGHT JOIN` | `OTTAA OIKEELT KAIKKI MESSIIN` | on | Oikeen taulun kaikki rivit. |
 | `FULL OUTER JOIN` | `OTTAA IHAN KAIKKI MESSIIN` | on | Molempien taulujen kaikki rivit. |
-| `CROSS JOIN` | `KAIKKI KAIKKIEN KANS` | on | Jokainen rivi jokaisen toisen taulun rivin kanssa. |
+| `CROSS JOIN` | `KAIKKI KAIKKIEN KANS` | on | Jokane rivi jokaisen toisen taulun rivin kanssa. |
 | `ON` | `SILLEE ET` | on | Liitosehto. |
 | `USING` | `TÄN KAUTTA` | on | Liitos samannimisten sarakkeiden kautta. |
 | `NATURAL JOIN` | | puuttuu | Liitos kaikkien yhteisten sarakenimien kautta. |

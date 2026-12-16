@@ -49,7 +49,7 @@ MUT VAA 10;
 
 ## 2. Kielen lukeminen ja parsiminen
 
-Kielioppiblokeissa hakasulut tarkottaa vapaaehtoista syntaksia, aaltosulut toistoa ja `|` erottaa vaihtoehdot. Pienellä kirjotetut nimet on kieliopin osia. Lista on yks tai useempi pilkulla erotettu juttu. Jokainen ylätason lause loppuu `;`-merkkiin. Interaktiivinen client saa hyväksyä syötteen lopun sen tilalla.
+Kielioppiblokeissa hakasulut tarkottaa vapaaehtoista syntaksia, aaltosulut toistoa ja `|` erottaa vaihtoehdot. Pienellä kirjotetut nimet on kieliopin osia. Lista on yks tai useempi pilkulla erotettu juttu. Jokane ylätason lause loppuu `;`-merkkiin. Interaktiivinen client saa hyväksyä syötteen lopun sen tilalla.
 
 - Dekoodaa UTF-8 tiukasti. Avainsanat täsmätään kirjainkoosta välittämättä, Unicoden NFC-normalisoinnin jälkeen. Älä ikinä riisu ääkkösiä tai translitteroi. `lisätty` ja `lisatty` on eri nimet.
 - Lainaamaton nimi alkaa Unicode-kirjaimella tai alaviivalla, ja jatkuu kirjaimilla, yhdistävillä merkeillä, numeroilla tai alaviivoilla. Normalisoi ne NFC:ksi ja pienaakkosiksi. Lainausmerkeissä olevat nimet säilytetään täsmälleen. Lainausmerkki nimen sisällä kirjotetaan tuplana.
@@ -78,7 +78,7 @@ key        ::= expression [YLÖS | ALAS]
 limit      ::= MUT VAA [offset,] count
 ```
 
-`SOVITAA ET` aloittaa ei-rekursiiviset yhteiset taululausekkeet (CTE). Jokainen sidonta saa viitata aiempiin sidontoihin. `JA SIT VIEL` yhdistää yhteensopivat tulosjoukot ja karsii tuplarivit. `KAIKKI` perään, niin tuplat säilyy. Unionit lasketaan vasemmalta oikealle. Järjestys ja rajaus koskee yhdistettyä tulosta.
+`SOVITAA ET` aloittaa ei-rekursiiviset yhteiset taululausekkeet (CTE). Jokane sidonta saa viitata aiempiin sidontoihin. `JA SIT VIEL` yhdistää yhteensopivat tulosjoukot ja karsii tuplarivit. `KAIKKI` perään, niin tuplat säilyy. Unionit lasketaan vasemmalta oikealle. Järjestys ja rajaus koskee yhdistettyä tulosta.
 
 Heti `VALKKAA`:n perässä `NIINKU` karsii tuplarivit niin, että tekstit verrataan kirjainkoosta välittämättä (NFC ja sit Unicoden case folding). `NIINKU VITTU` vertaa kirjainkoon kanssa, NFC:nä. Molemmissa tiloissa EMT:t lasketaan samoiks tuplien karsinnassa. Jokaisesta porukasta palautetaan yks alkuperäinen edustaja. Sen kirjotusasu on määrittelemätön, jos useempi kirjotusasu täsmää. Muualla `NIINKU` voi aloittaa aliaksen tai olla osa ehtoa.
 
@@ -308,7 +308,7 @@ Alkuperäinen sivu sekotti kirjotusasuja ja lauseiden järjestystä. Hyväksy `T
 
 Alkuperäisen suomenkieliset selitykset `AINASKI`:lle ja `EI AINASKAA`:lle sisältää yhtäsuuruuden, mut printatut symbolit ei. Tää draftti menee suomenkielisten selitysten mukaan. Käytä `>`:ää ja `<`:ää tiukkoihin vertailuihin, kun porttaat vanhoja kyselyitä.
 
-Aja jokainen tapaus erikseen. Taulua tarvitsevat testit alkaa osion 1 datasta.
+Aja jokane tapaus erikseen. Taulua tarvitsevat testit alkaa osion 1 datasta.
 
 | Syöte | Odotettu tulos |
 | --- | --- |

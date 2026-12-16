@@ -1,10 +1,12 @@
 mod lexer;
+mod spede;
 mod translator;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
 use serde::Serialize;
 
+pub use spede::{parse_spedescript, run_spedescript, Arm, Declaration, Expression, Label, Literal, Program, SpedeError, SpedeRun, Statement};
 pub use translator::{translate, translate_as};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

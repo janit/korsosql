@@ -913,6 +913,10 @@ impl Translator<'_> {
                 if RESERVED.contains(&key) {
                     return Err(self.error_at(i, &format!("{} doesn't fit here", self.tokens[i].text)));
                 }
+                let upper = name.to_uppercase();
+                if SQL_KEYWORDS.contains(&upper.as_str()) && !SQL_FUNCTIONS_NAMED_LIKE_KEYWORDS.contains(&upper.as_str()) {
+                    return Err(self.error_at(i, &format!("{} isn't a function", self.tokens[i].text)));
+                }
                 (format!("{name}("), ")".to_string())
             }
         };
@@ -1180,15 +1184,49 @@ fn next_clause_after(clauses: &[(Clause, usize)], at: usize, end: usize) -> usiz
 }
 
 fn unquote(quoted: &str) -> String {
-    quoted.trim_matches('"').replace("\"\"", "\"")
+    String::from_utf8(unquote_bytes(quoted.as_bytes())).expect("removing ASCII quotes keeps UTF-8 valid")
 }
 
 fn quote_name(name: &str) -> String {
-    format!("\"{}\"", name.replace('"', "\"\""))
+    wrap_in_quotes(b'"', name)
 }
 
 fn quote_text(text: &str) -> String {
-    format!("'{}'", text.replace('\'', "''"))
+    wrap_in_quotes(b'\'', text)
+}
+
+fn wrap_in_quotes(quote: u8, inner: &str) -> String {
+    String::from_utf8(wrap_bytes(quote, inner.as_bytes())).expect("adding ASCII quotes keeps UTF-8 valid")
+}
+
+fn wrap_bytes(quote: u8, inner: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(inner.len() + 2);
+    out.push(quote);
+    for &byte in inner {
+        out.push(byte);
+        if byte == quote {
+            out.push(quote);
+        }
+    }
+    out.push(quote);
+    out
+}
+
+fn unquote_bytes(quoted: &[u8]) -> Vec<u8> {
+    let inner = match quoted {
+        [b'"', inner @ .., b'"'] => inner,
+        _ => quoted,
+    };
+    let mut out = Vec::with_capacity(inner.len());
+    let mut i = 0;
+    while i < inner.len() {
+        out.push(inner[i]);
+        if inner[i] == b'"' && inner.get(i + 1) == Some(&b'"') {
+            i += 1;
+        }
+        i += 1;
+    }
+    out
 }
 
 #[derive(Default)]
@@ -1223,3 +1261,57 @@ impl Output {
         self.text.len()
     }
 }
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    const N: usize = 4;
+
+    fn undouble(inner: &[u8], quote: u8) -> Option<Vec<u8>> {
+        let mut out = Vec::with_capacity(inner.len());
+        let mut i = 0;
+        while i < inner.len() {
+            out.push(inner[i]);
+            if inner[i] == quote {
+                if inner.get(i + 1) != Some(&quote) {
+                    return None;
+                }
+                i += 1;
+            }
+            i += 1;
+        }
+        Some(out)
+    }
+
+    fn any_bytes() -> ([u8; N], usize) {
+        let bytes: [u8; N] = kani::any();
+        let len: usize = kani::any_where(|n: &usize| *n <= N);
+        (bytes, len)
+    }
+
+    #[kani::proof]
+    #[kani::unwind(12)]
+    fn quoted_text_is_one_closed_literal_holding_the_original() {
+        let (bytes, len) = any_bytes();
+        let input = &bytes[..len];
+        let quoted = wrap_bytes(b'\'', input);
+        assert!(quoted.len() >= 2 && quoted[0] == b'\'' && quoted[quoted.len() - 1] == b'\'');
+        assert_eq!(undouble(&quoted[1..quoted.len() - 1], b'\'').as_deref(), Some(input));
+    }
+
+    #[kani::proof]
+    #[kani::unwind(12)]
+    fn quoted_name_is_one_closed_name_and_unquotes_back() {
+        let (bytes, len) = any_bytes();
+        let input = &bytes[..len];
+        let quoted = wrap_bytes(b'"', input);
+        assert!(quoted.len() >= 2 && quoted[0] == b'"' && quoted[quoted.len() - 1] == b'"');
+        assert_eq!(undouble(&quoted[1..quoted.len() - 1], b'"').as_deref(), Some(input));
+        assert_eq!(unquote_bytes(&quoted), input);
+    }
+}
+
+const SQL_FUNCTIONS_NAMED_LIKE_KEYWORDS: &[&str] = &["REPLACE", "LIKE", "GLOB"];
+
+const SQL_KEYWORDS: &[&str] = &["ABORT", "ACTION", "ADD", "AFTER", "ALL", "ALTER", "ALWAYS", "ANALYZE", "AND", "AS", "ASC", "ATTACH", "AUTOINCREMENT", "BEFORE", "BEGIN", "BETWEEN", "BY", "CASCADE", "CASE", "CAST", "CHECK", "COLLATE", "COLUMN", "COMMIT", "CONCURRENT", "CONFLICT", "CONSTRAINT", "CREATE", "CROSS", "CURRENT", "CURRENT_DATE", "CURRENT_TIME", "CURRENT_TIMESTAMP", "DATABASE", "DEFAULT", "DEFERRABLE", "DEFERRED", "DELETE", "DESC", "DETACH", "DISTINCT", "DO", "DROP", "EACH", "ELSE", "END", "ESCAPE", "EXCEPT", "EXCLUDE", "EXCLUSIVE", "EXISTS", "EXPLAIN", "FAIL", "FILTER", "FIRST", "FOLLOWING", "FOR", "FOREIGN", "FROM", "FULL", "GENERATED", "GLOB", "GROUP", "GROUPS", "HAVING", "IF", "IGNORE", "IMMEDIATE", "IN", "INDEX", "INDEXED", "INITIALLY", "INNER", "INSERT", "INSTEAD", "INTERSECT", "INTO", "IS", "ISNULL", "JOIN", "KEY", "LAST", "LEFT", "LIKE", "LIMIT", "MATCH", "MATERIALIZED", "NATURAL", "NO", "NOT", "NOTHING", "NOTNULL", "NULL", "NULLS", "OF", "OFFSET", "ON", "OPTIMIZE", "OR", "ORDER", "OTHERS", "OUTER", "OVER", "PARTITION", "PLAN", "PRAGMA", "PRECEDING", "PRIMARY", "QUERY", "RAISE", "RANGE", "RECURSIVE", "REFERENCES", "REGEXP", "REINDEX", "RELEASE", "RENAME", "REPLACE", "RESTRICT", "RETURNING", "RIGHT", "ROLLBACK", "ROW", "ROWS", "SAVEPOINT", "SELECT", "SET", "TABLE", "TEMP", "TEMPORARY", "THEN", "TIES", "TO", "TRANSACTION", "TRIGGER", "TYPE", "UNBOUNDED", "UNION", "UNIQUE", "UPDATE", "USING", "VACUUM", "VALUES", "VIEW", "VIRTUAL", "WHEN", "WHERE", "WINDOW", "WITH", "WITHIN", "WITHOUT"];

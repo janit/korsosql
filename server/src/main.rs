@@ -3,7 +3,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use axum::body::Body;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -17,7 +17,8 @@ use base64::Engine;
 use ed25519_dalek::{Signer, SigningKey};
 use futures_util::{SinkExt, StreamExt};
 use include_dir::{include_dir, Dir};
-use korsosql_translate::{changed_tables, translate, translate_as, Action};
+use korsosql_server::{refusal, same_secret, stun_binding_reply, Bucket};
+use korsosql_translate::{changed_tables, translate, translate_as};
 use rand::rngs::OsRng;
 use rand::seq::SliceRandom;
 use rand::Rng;
@@ -30,10 +31,6 @@ use tower_http::set_header::SetResponseHeaderLayer;
 
 static SITE: Dir = include_dir!("$CARGO_MANIFEST_DIR/../_site");
 
-const APP_TABLES: &[(&str, &[Action])] = &[
-    ("steissin_piikki", &[Action::Insert, Action::Update]),
-    ("asukkaat", &[Action::Insert, Action::Delete]),
-];
 const MAX_CHANGE_BYTES: usize = 8 * 1024;
 const MAX_LOG_BYTES: usize = 4 * 1024 * 1024;
 const MAX_SIGNAL_BYTES: usize = 16 * 1024;
@@ -117,28 +114,6 @@ struct Network {
     submits: Bucket,
 }
 
-struct Bucket {
-    allowance: f64,
-    last: Instant,
-}
-
-impl Bucket {
-    fn full(burst: f64) -> Self {
-        Bucket { allowance: burst, last: Instant::now() }
-    }
-
-    fn take(&mut self, burst: f64, per_second: f64) -> bool {
-        let now = Instant::now();
-        self.allowance = (self.allowance + now.duration_since(self.last).as_secs_f64() * per_second).min(burst);
-        self.last = now;
-        if self.allowance < 1.0 {
-            return false;
-        }
-        self.allowance -= 1.0;
-        true
-    }
-}
-
 #[derive(Clone, Serialize)]
 struct Op {
     epoch: String,
@@ -154,7 +129,7 @@ struct Op {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Incoming {
-    Hello { token: Option<String>, session: Option<String> },
+    Hello { token: Option<String>, session: Option<String>, name: Option<String> },
     Submit { request: u64, korso: String },
     Signal { to: String, data: serde_json::Value },
 }
@@ -498,9 +473,9 @@ async fn client_session(socket: WebSocket, shared: Arc<Shared>, group: String) {
             continue;
         };
         match incoming {
-            Incoming::Hello { token, session } => {
+            Incoming::Hello { token, session, name } => {
                 if let Some(outbox) = outbox.take() {
-                    join(&shared, &id, &group, token, session, outbox, kick.clone());
+                    join(&shared, &id, &group, Greeting { token, session, name }, outbox, kick.clone());
                 }
             }
             Incoming::Submit { request, korso } if outbox.is_none() => submit(&shared, &id, request, korso),
@@ -518,22 +493,20 @@ async fn client_session(socket: WebSocket, shared: Arc<Shared>, group: String) {
     forward.abort();
 }
 
-fn join(
-    shared: &Shared,
-    id: &str,
-    group: &str,
+struct Greeting {
     token: Option<String>,
     session: Option<String>,
-    outbox: mpsc::Sender<String>,
-    kick: Arc<Notify>,
-) {
-    let owner = owner_id(session.as_deref());
-    let writer = match (&shared.options.writer_token, token) {
-        (Some(expected), Some(given)) => same_secret(expected, &given),
+    name: Option<String>,
+}
+
+fn join(shared: &Shared, id: &str, group: &str, greeting: Greeting, outbox: mpsc::Sender<String>, kick: Arc<Notify>) {
+    let owner = owner_id(greeting.session.as_deref());
+    let writer = match (&shared.options.writer_token, greeting.token) {
+        (Some(expected), Some(given)) => same_secret(expected.as_bytes(), given.as_bytes()),
         _ => false,
     };
     let mut state = lock(shared);
-    let name = unused_name(&state.clients);
+    let name = display_name(&state.clients, greeting.name.as_deref(), &owner);
     let mut near: Vec<serde_json::Value> = Vec::new();
     let mut far: Vec<serde_json::Value> = Vec::new();
     for (peer_id, c) in &state.clients {
@@ -581,24 +554,30 @@ fn join(
     broadcast_online(&state);
 }
 
-fn unused_name(clients: &HashMap<String, Client>) -> String {
-    let mut rng = rand::thread_rng();
-    let mut pick = || {
-        format!(
-            "{} {}",
-            FIRST_NAMES.choose(&mut rng).expect("first names"),
-            SURNAMES.choose(&mut rng).expect("surnames")
-        )
-    };
-    for _ in 0..50 {
-        let name = pick();
-        if !clients.values().any(|c| c.name == name) {
-            return name;
+fn display_name(clients: &HashMap<String, Client>, chosen: Option<&str>, owner: &str) -> String {
+    let taken = |name: &str| clients.values().any(|c| c.owner != owner && c.name.to_lowercase() == name.to_lowercase());
+    if let Some(chosen) = chosen.map(|n| n.split_whitespace().collect::<Vec<_>>().join(" ")) {
+        if is_good_name(&chosen) && !taken(&chosen) {
+            return chosen;
         }
     }
-    let name = pick();
-    let taken = clients.values().filter(|c| c.name.starts_with(&name)).count();
-    format!("{name} {}", taken + 1)
+    let seed: u64 = owner.chars().fold(0u64, |acc, c| acc.wrapping_mul(31).wrapping_add(c as u64));
+    let generated = format!(
+        "{} {}",
+        FIRST_NAMES[(seed % FIRST_NAMES.len() as u64) as usize],
+        SURNAMES[((seed / FIRST_NAMES.len() as u64) % SURNAMES.len() as u64) as usize]
+    );
+    if !taken(&generated) {
+        return generated;
+    }
+    (2..).map(|n| format!("{generated} {n}")).find(|name| !taken(name)).expect("a free name")
+}
+
+fn is_good_name(name: &str) -> bool {
+    let count = name.chars().count();
+    (2..=60).contains(&count)
+        && name.chars().next().is_some_and(char::is_alphabetic)
+        && name.chars().all(|c| c.is_alphabetic() || matches!(c, ' ' | '.' | '\'' | '-'))
 }
 
 fn owner_id(session: Option<&str>) -> String {
@@ -608,11 +587,6 @@ fn owner_id(session: Option<&str>) -> String {
     };
     let digest = Sha256::digest(format!("korsosql-omistaja:{secret}").as_bytes());
     digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
-}
-
-fn same_secret(expected: &str, given: &str) -> bool {
-    let (a, b) = (expected.as_bytes(), given.as_bytes());
-    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 fn submit(shared: &Shared, id: &str, request: u64, korso: String) {
@@ -677,23 +651,6 @@ fn pub_is_closed(state: &Inner, max_changes: usize) -> bool {
     state.ops.len() >= max_changes || state.log_bytes + MAX_CHANGE_BYTES > MAX_LOG_BYTES
 }
 
-fn refusal(changes: &[(Action, Option<String>)], writer: bool) -> Option<&'static str> {
-    if changes.is_empty() {
-        return Some("Tää ei muuta mitään, ei oo mitään jaettavaa.");
-    }
-    if writer {
-        return None;
-    }
-    let allowed = changes.iter().all(|(action, table)| {
-        APP_TABLES
-            .iter()
-            .any(|(name, actions)| table.as_deref() == Some(*name) && actions.contains(action))
-    });
-    (!allowed).then_some(
-        "Ei lupaa: vieraat saa vaan sen mitä Piikki Pro tekee: lisätä ja muuttaa taulua steissin_piikki, ja avata ja sulkea oman piikin taulussa asukkaat. Muuhun tarvii kirjottajan avaimen.",
-    )
-}
-
 fn relay_signal(shared: &Shared, from: &str, to: &str, data: serde_json::Value) {
     let mut state = lock(shared);
     let Some(sender) = state.clients.get_mut(from) else {
@@ -730,7 +687,6 @@ fn deliver(client: &Client, message: String) {
     }
 }
 
-const STUN_MAGIC: u32 = 0x2112_A442;
 
 async fn stun_server(socket: tokio::net::UdpSocket) {
     let mut buffer = [0u8; 576];
@@ -745,108 +701,5 @@ async fn stun_server(socket: tokio::net::UdpSocket) {
         if replies.take(STUN_BURST, STUN_REPLIES_PER_SECOND) {
             let _ = socket.send_to(&reply, from).await;
         }
-    }
-}
-
-fn stun_binding_reply(request: &[u8], from: SocketAddr) -> Option<Vec<u8>> {
-    if request.len() < 20 || request[0..2] != [0x00, 0x01] || request[4..8] != STUN_MAGIC.to_be_bytes() {
-        return None;
-    }
-    let body_len = u16::from_be_bytes([request[2], request[3]]) as usize;
-    if body_len % 4 != 0 || 20 + body_len != request.len() {
-        return None;
-    }
-    let transaction = &request[8..20];
-    let port = from.port() ^ (STUN_MAGIC >> 16) as u16;
-    let ip = match from.ip() {
-        IpAddr::V6(v6) => v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(IpAddr::V6(v6)),
-        v4 => v4,
-    };
-    let mut value = vec![0x00];
-    match ip {
-        IpAddr::V4(v4) => {
-            value.push(0x01);
-            value.extend_from_slice(&port.to_be_bytes());
-            let xored = u32::from_be_bytes(v4.octets()) ^ STUN_MAGIC;
-            value.extend_from_slice(&xored.to_be_bytes());
-        }
-        IpAddr::V6(v6) => {
-            value.push(0x02);
-            value.extend_from_slice(&port.to_be_bytes());
-            let mut key = STUN_MAGIC.to_be_bytes().to_vec();
-            key.extend_from_slice(transaction);
-            value.extend(v6.octets().iter().zip(key).map(|(a, b)| a ^ b));
-        }
-    }
-    let mut reply = Vec::with_capacity(20 + 4 + value.len());
-    reply.extend_from_slice(&[0x01, 0x01]);
-    reply.extend_from_slice(&((4 + value.len()) as u16).to_be_bytes());
-    reply.extend_from_slice(&STUN_MAGIC.to_be_bytes());
-    reply.extend_from_slice(transaction);
-    reply.extend_from_slice(&[0x00, 0x20]);
-    reply.extend_from_slice(&(value.len() as u16).to_be_bytes());
-    reply.extend_from_slice(&value);
-    Some(reply)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stun_reply_carries_the_xored_ipv4_address_and_port() {
-        let mut request = vec![0x00, 0x01, 0x00, 0x00];
-        request.extend_from_slice(&STUN_MAGIC.to_be_bytes());
-        request.extend_from_slice(&[7u8; 12]);
-        let from: SocketAddr = "203.0.113.5:54321".parse().unwrap();
-        let reply = stun_binding_reply(&request, from).unwrap();
-        assert_eq!(&reply[0..2], &[0x01, 0x01]);
-        assert_eq!(&reply[8..20], &[7u8; 12]);
-        assert_eq!(&reply[20..22], &[0x00, 0x20]);
-        let port = u16::from_be_bytes([reply[26], reply[27]]) ^ (STUN_MAGIC >> 16) as u16;
-        let ip = u32::from_be_bytes([reply[28], reply[29], reply[30], reply[31]]) ^ STUN_MAGIC;
-        assert_eq!(port, 54321);
-        assert_eq!(std::net::Ipv4Addr::from(ip), std::net::Ipv4Addr::new(203, 0, 113, 5));
-    }
-
-    #[test]
-    fn stun_ignores_anything_that_is_not_a_binding_request() {
-        let from: SocketAddr = "203.0.113.5:1".parse().unwrap();
-        assert!(stun_binding_reply(b"hello", from).is_none());
-        let mut wrong_type = vec![0x01, 0x01, 0x00, 0x00];
-        wrong_type.extend_from_slice(&STUN_MAGIC.to_be_bytes());
-        wrong_type.extend_from_slice(&[0u8; 12]);
-        assert!(stun_binding_reply(&wrong_type, from).is_none());
-    }
-
-    #[test]
-    fn owner_ids_are_stable_for_a_session_and_hide_the_secret() {
-        let secret = "0123456789abcdef0123456789abcdef";
-        assert_eq!(owner_id(Some(secret)), owner_id(Some(secret)));
-        assert_eq!(owner_id(Some(secret)).len(), 16);
-        assert!(!owner_id(Some(secret)).contains("0123456789"));
-        assert_ne!(owner_id(Some("short")), owner_id(Some("short")));
-    }
-
-    #[test]
-    fn visitors_may_only_make_the_changes_the_app_makes() {
-        let insert = |t: &str| vec![(Action::Insert, Some(t.to_string()))];
-        assert_eq!(refusal(&insert("steissin_piikki"), false), None);
-        assert_eq!(refusal(&insert("asukkaat"), false), None);
-        assert!(refusal(&vec![(Action::Update, Some("asukkaat".to_string()))], false).is_some());
-        assert!(refusal(&insert("mestat"), false).is_some());
-        assert!(refusal(&vec![(Action::Delete, Some("steissin_piikki".to_string()))], false).is_some());
-        assert_eq!(refusal(&vec![(Action::Delete, Some("asukkaat".to_string()))], false), None);
-        assert_eq!(refusal(&vec![(Action::Delete, Some("steissin_piikki".to_string()))], true), None);
-        assert!(refusal(&[], true).is_some());
-    }
-
-    #[test]
-    fn a_bucket_refuses_once_its_burst_is_spent() {
-        let mut bucket = Bucket::full(3.0);
-        assert!(bucket.take(3.0, 0.0));
-        assert!(bucket.take(3.0, 0.0));
-        assert!(bucket.take(3.0, 0.0));
-        assert!(!bucket.take(3.0, 0.0));
     }
 }

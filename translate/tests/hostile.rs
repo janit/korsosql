@@ -55,3 +55,26 @@ fn next(state: &mut u64) -> u64 {
     *state ^= *state << 17;
     *state
 }
+
+#[test]
+fn a_question_mark_parameter_cannot_carry_raw_sql_words() {
+    let steps = translate("VALKKAA * TOST t TIETSÄ MISS a ON NIINKU ?ALTER;", None).unwrap();
+    let korsosql_translate::Step::Sql { statements, .. } = &steps[0] else { panic!() };
+    assert_eq!(statements[0], "SELECT * FROM \"t\" WHERE \"a\" = ? \"alter\"");
+    let steps = translate("VALKKAA ?12, :nimi, @nimi, $nimi;", None).unwrap();
+    let korsosql_translate::Step::Sql { statements, .. } = &steps[0] else { panic!() };
+    assert_eq!(statements[0], "SELECT ?12, :nimi, @nimi, $nimi");
+}
+
+#[test]
+fn the_table_the_permission_check_sees_is_the_table_the_sql_writes() {
+    let changes = korsosql_translate::changed_tables(&translate("VIE TOST \"\"\"steissin_piikki\"\"\";", None).unwrap());
+    assert_eq!(changes, vec![(korsosql_translate::Action::Delete, Some("\"steissin_piikki\"".to_string()))]);
+}
+
+#[test]
+fn sql_keywords_cannot_be_called_as_functions() {
+    assert!(translate("VALKKAA reindex(80);", None).is_err());
+    assert!(translate("VALKKAA drop(1);", None).is_err());
+    assert!(translate("VALKKAA replace('ab', 'a', 'x'), abs(-1);", None).is_ok());
+}

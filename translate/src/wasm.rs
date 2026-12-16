@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use serde::Serialize;
 
-use crate::{strongest_effect, translate_as, Effect, Error, Step};
+use crate::{run_spedescript, strongest_effect, translate_as, Effect, Error, SpedeError, SpedeRun, Step};
 
 thread_local! {
     static RESULT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
@@ -55,4 +55,25 @@ pub unsafe extern "C" fn korso_translate(
 #[no_mangle]
 pub extern "C" fn korso_result() -> *const u8 {
     RESULT.with(|r| r.borrow().as_ptr())
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum SpedeReply {
+    Ok { ok: bool, run: SpedeRun },
+    Failed { ok: bool, error: SpedeError },
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn korso_spede(source: *const u8, source_len: usize) -> usize {
+    let source = String::from_utf8_lossy(std::slice::from_raw_parts(source, source_len)).into_owned();
+    let reply = match run_spedescript(&source) {
+        Ok(run) => SpedeReply::Ok { ok: true, run },
+        Err(error) => SpedeReply::Failed { ok: false, error },
+    };
+    let json = serde_json::to_vec(&reply).unwrap_or_else(|_| b"{\"ok\":false,\"error\":{\"message\":\"json\",\"line\":1}}".to_vec());
+    RESULT.with(|r| {
+        *r.borrow_mut() = json;
+        r.borrow().len()
+    })
 }
