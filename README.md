@@ -34,7 +34,7 @@ MUT VAA 10;
 Kaikki selaimet ajaa saman kannan: siemendata plus samat muutokset samassa järjestyksessä.
 
 - **Muutos lähtee palvelimelle.** Kun selaimessa ajetaan `PAA`, `VAIHA` tai muu muutos, se lähetetään WebSocketilla (`/p2p`) palvelimelle. Haut ajetaan vaan omassa selaimessa.
-- **Palvelin tsekkaa ja allekirjottaa.** Palvelin kääntää muutoksen samalla kääntäjällä, joka kertoo jokaisen lauseen toiminnon ja kohdetaulun, ja tsekkaa luvat niiden perusteella. Jos kaikki on ok, se antaa muutokselle järjestysnumeron ja kellonajan ja allekirjottaa sen Ed25519-avaimella. Allekirjotettu sisältö on `aikakausi \n numero \n aika \n tekijä \n omistaja \n KorsoSQL`. Omistaja on selaimen salaisesta session-tunnuksesta laskettu tiiviste. `MINÄ()` palauttaa sen, ja kannan triggerit pitää varatut piikit niiden omistajilla.
+- **Palvelin tsekkaa ja allekirjottaa.** Palvelin kääntää muutoksen samalla kääntäjällä, joka kertoo jokaisen lauseen toiminnon ja kohdetaulun, ja tsekkaa luvat niiden perusteella. Jos kaikki on ok, se antaa muutokselle järjestysnumeron ja kellonajan ja allekirjottaa sen Ed25519-avaimella. Allekirjotettu sisältö on `aikakausi \n numero \n aika \n tekijä \n omistaja \n kirjottaja \n KorsoSQL`. Omistaja on selaimen salaisesta session-tunnuksesta laskettu tiiviste. `MINÄ()` palauttaa sen, ja kannan triggerit pitää varatut piikit niiden omistajilla.
 - **Kaikki ajaa saman jonon.** Palvelin lähettää muutoksen kaikille. Selain tsekkaa allekirjotuksen ja ajaa muutokset numerojärjestyksessä. `NYT()` korvataan muutoksen kellonajalla, ettei kannat lähe eri suuntiin.
 - **Kaverit juoruaa, globaalisti.** Uudelle selaimelle palvelin kertoo pari kaveria, ekana samasta verkosta (sama julkinen IP) ja sit muualta. Selaimet selvittää julkisen osoitteensa palvelimen sisäänrakennetulla STUN-palvelulla (`--stun`, UDP 3478), ei kolmansia osapuolia. Kaverit avaa suoran WebRTC-datakanavan, signalointi kulkee palvelimen kautta. Suora yhteys näyttää kavereille toistensa julkisen IP:n. Kanavaa pitkin kaverit kertoo toisilleen ketä ne tuntee (näin verkko kasvaa juoruamalla), kierrättää muutokset eteenpäin ja kertoo mitä numeroita niiltä puuttuu. Pienempi tunnus soittaa aina, ettei synny tuplayhteyksiä.
 - **Väärennöksiä ei syödä.** Selain ajaa vaan muutokset, joissa on palvelimen oikee allekirjotus kuluvalle aikakaudelle. Kaverilta tullut väärennös heitetään roskiin.
@@ -44,10 +44,10 @@ Luvat:
 
 | Kuka | Saa |
 |---|---|
-| Vieras | Hakea kaikkea. Lisätä (`PAA`) ja muuttaa (`VAIHA`) taulua `steissin_piikki`, ja lisätä ittensä tauluun `asukkaat`. Eli just sen verran ku Piikki Pro tekee. |
+| Vieras | Hakea kaikkea. Lisätä (`PAA`) ja muuttaa (`VAIHA`) taulua `steissin_piikki`, ja avata ja sulkea oma piikki taulussa `asukkaat` (sulkea vaan kun saldo on nolla). Eli just sen verran ku Piikki Pro tekee. |
 | Kirjottaja (`KORSOSQL_WRITER_TOKEN`) | Mitä vaan: muut taulut, uudet taulut, sarakkeet ja poistot. |
 
-Palvelin rajottaa muutokset yhteen sekunnissa per selain (purskeena viis), max 16 kt per muutos ja oletuksena 5000 muutosta per vuorokausi.
+Palvelin rajottaa muutokset kahteen sekunnissa per verkko (purskeena kymmenen), max 8 kt per muutos, max 16 yhteyttä per verkko ja 1000 yhteensä. Päivän muutoksille on varattu 4 megatavua ja oletuksena max 5000 muutosta. Kun raja tulee vastaan, Steissin pubi menee kiinni ja muutoksia ei oteta vastaan ennen yön nollausta.
 
 ## Buildaus
 

@@ -5,9 +5,10 @@ Selaimessa pyörii oikee KorsoSQL-kanta: kääntäjä on Rustia käännettynä W
 ## Mitä saa tehä
 
 - **Hakea** saa iha mitä vaan, ne pyörii vaan sun selaimessa.
-- **Lisätä** (`PAA`) ja **muuttaa** (`VAIHA`) saa kuka vaan, mut vaan sen verran ku [Piikki Pro](/piikki/) tekee: taulua `steissin_piikki` saa lisätä ja muuttaa, ja tauluun `asukkaat` saa lisätä ittensä muttei muuttaa muita. Muutos menee kaikille muillekin.
+- **Lisätä** (`PAA`) ja **muuttaa** (`VAIHA`) saa kuka vaan, mut vaan sen verran ku [Piikki Pro](/piikki/) tekee: taulua `steissin_piikki` saa lisätä ja muuttaa, ja tauluun `asukkaat` saa lisätä ittensä ja sulkea oman piikin, kun saldo on nolla, muttei koskea muihin. Muutos menee kaikille muillekin.
 - **Kaikki muu** vaatii kirjottajan avaimen: muiden taulujen muokkaus, uudet taulut, sarakkeet ja kaikki poistot (`VIE`, `HEIVAA TAULU`, `VEDÄ TAULU`, `KORJAA … VITTUU`, `RISTI UUSIX`).
 - Kanta on **vaan muistissa**, sekä palvelimella että selaimissa. Joka yö kanta nollataan ja ladataan uusiks siemendumpista.
+- Päivän muutoksille on varattu 4 megatavua ja max 5000 muutosta. Kun se täyttyy, **Steissin pubi menee kiinni**: muutoksia ei oteta vastaan ennen yön nollausta, mut hakea saa edelleen.
 
 ## Miten P2P-synkka toimii
 
@@ -20,7 +21,7 @@ Kaverilistassa näkyy ketkä on suoraan yhteydessä sun selaimeen ja montako muu
 
 ## Omat piikit
 
-Piikki Pro:ssa voi avata oman piikin omalla nimellä. Nimi varataan sun selaimelle: selain arpoo itelleen salaisen session-tunnuksen, ja palvelin leimaa jokaiseen muutokseen siitä lasketun omistajatunnuksen. KorsoSQL-toteutuksen lisäfunktio `MINÄ()` palauttaa tän tunnuksen. Jokaisen selaimen kannassa on triggerit, jotka estää lisäämästä tai muuttamasta toisen varaamaa piikkiä ja varaamasta jo käytössä olevaa nimeä.
+Piikki Pro:ssa voi avata oman piikin omalla nimellä. Nimi varataan sun selaimelle: selain arpoo itelleen salaisen session-tunnuksen, ja palvelin leimaa jokaiseen muutokseen siitä lasketun omistajatunnuksen. KorsoSQL-toteutuksen lisäfunktio `MINÄ()` palauttaa tän tunnuksen. Jokaisen selaimen kannassa on triggerit, jotka estää lisäämästä tai muuttamasta toisen varaamaa piikkiä, varaamasta jo käytössä olevaa nimeä ja sulkemasta muuta ku omaa nollattua piikkiä. Palvelin allekirjottaa jokaiseen muutokseen myös tiedon, onko tekijä kirjottaja, ja kirjottajaa triggerit ei rajota.
 
 ## Rajotukset
 

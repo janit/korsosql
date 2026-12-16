@@ -1,16 +1,16 @@
 <h1>Piikki Pro™</h1>
-<p class="piikki-tagline">Enterprise-grade piikinhallinta Steissille. Korso-native, LEGACYLESS, webscale. Bäkkäri on <code>nimittain</code> <a href="/fullstack-spede/">spede</a> ja kanta on KorsoSQL. Kaikki muutokset menee P2P:nä kaikille, eli jos sä lisäät tuopin, koko Korso näkee sen.</p>
+<p class="piikki-tagline">Enterprise-grade piikinhallinta Steissille. Korso-native, LEGACYLESS, webscale. Bäkkäri on <a href="/fullstack-spede/">täys spede</a> ja kanta on <a href="https://github.com/janit/korsosql">KorsoSQL</a>. Kaikki muutokset menee P2P:nä kaikille, eli jos sä lisäät tuopin, koko Korso näkee sen.</p>
 <p id="korso-status" class="korso-status" role="status">Hetki…</p>
+<p id="piikki-closed" class="piikki-closed" hidden>Steissin pubi on kiinni. Tän päivän muutoksille varattu muisti on täynnä, joten piikkiin ei voi lisätä mitään. Pubi aukee taas yön nollauksen jälkeen.</p>
 <div class="piikki-grid">
   <section class="piikki-card piikki-main">
     <h2>Asiakas</h2>
     <label for="piikki-asukas" class="korso-label">Kenen piikki</label>
-    <select id="piikki-asukas"></select>
-    <p id="piikki-saldo" class="piikki-saldo">–</p>
-    <p id="piikki-mood" class="piikki-mood"></p>
-    <div id="piikki-actions" class="piikki-actions"></div>
-    <form id="piikki-new" class="piikki-new">
-      <h3>Avaa oma piikki</h3>
+    <div class="piikki-who">
+      <select id="piikki-asukas"></select>
+      <button id="piikki-open" type="button" class="piikki-pay" aria-expanded="false" aria-controls="piikki-new">Avaa piikki</button>
+    </div>
+    <form id="piikki-new" class="piikki-new" hidden>
       <label for="piikki-new-name" class="korso-label">Sun nimi</label>
       <input id="piikki-new-name" type="text" maxlength="60" autocomplete="name" placeholder="Esim. Römpö Räsänen" required>
       <label for="piikki-new-flat" class="korso-label">Kämppä</label>
@@ -18,6 +18,10 @@
       <button type="submit">Avaa piikki</button>
       <p class="korso-muted korso-small">Nimi varataan tälle selaimelle. Kukaan muu ei voi valita sitä tai lisätä sun piikkiin.</p>
     </form>
+    <p id="piikki-saldo" class="piikki-saldo">–</p>
+    <p id="piikki-mood" class="piikki-mood"></p>
+    <div id="piikki-actions" class="piikki-actions"></div>
+    <button id="piikki-close" type="button" class="piikki-close" hidden>Sule sun piikki</button>
     <p id="piikki-feedback" class="piikki-feedback" aria-live="polite"></p>
   </section>
   <section class="piikki-card piikki-recent-card">

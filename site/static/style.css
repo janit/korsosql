@@ -182,6 +182,11 @@ footer.site p { margin: 0.3rem 0; }
 .piikki-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .piikki-card button { font: inherit; font-size: 0.92rem; padding: 0.4rem 0.75rem; border: 1px solid var(--vantaa-blue); border-radius: 6px; background: var(--vantaa-blue); color: #fff; cursor: pointer; }
 .piikki-card button.piikki-pay { background: #fff; color: var(--vantaa-blue); }
+.piikki-card button.piikki-close { margin-top: 0.8rem; background: #b3261e; border-color: #b3261e; color: #fff; font-weight: 700; }
+.piikki-card button.piikki-close[hidden] { display: none; }
+.piikki-closed { margin: 0 0 1rem; padding: 0.8rem 1rem; border-radius: 8px; background: #b3261e; color: #fff; font-weight: 700; }
+.piikki-closed[hidden] { display: none; }
+.piikki-card button:disabled { opacity: 0.45; cursor: not-allowed; }
 .piikki-feedback { min-height: 1.5em; margin: 0.8rem 0 0; font-size: 0.92rem; }
 .piikki-feedback[data-bad="true"] { color: #8c1d18; }
 .piikki-top { margin: 0; padding-left: 1.4rem; }
@@ -225,8 +230,10 @@ td, th { overflow-wrap: normal; }
   .piikki-saldo { font-size: 2rem; }
   #piikki-cool { width: 100%; }
 }
-.piikki-new { margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
-.piikki-new h3 { margin: 0 0 0.5rem; font-size: 1rem; }
+.piikki-who { display: flex; gap: 0.5rem; align-items: stretch; }
+.piikki-who select { flex: 1 1 auto; min-width: 0; }
+.piikki-who button { flex: 0 0 auto; white-space: nowrap; }
+.piikki-new { margin-top: 0.8rem; padding: 0.8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); }
 .piikki-new input, .piikki-new select { width: 100%; font: inherit; padding: 0.4rem; margin-bottom: 0.6rem; border: 1px solid var(--line); border-radius: 6px; }
 @media (max-width: 40rem) { .piikki-new input, .piikki-new select { font-size: 16px; padding: 0.55rem; } .piikki-new button { width: 100%; } }
 .korso-small { font-size: 0.82rem; margin-top: 0.4rem; }

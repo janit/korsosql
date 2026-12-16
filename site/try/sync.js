@@ -19,6 +19,7 @@ export class Sync {
     this.changes = [];
     this.iceServers = [];
     this.owner = null;
+    this.closed = false;
   }
 
   start() {
@@ -98,6 +99,11 @@ export class Sync {
         return this.render();
       case "reset":
         return this.onReset(message);
+      case "closed":
+        this.closed = true;
+        this.render();
+        this.app.notify();
+        return undefined;
       default:
         return undefined;
     }
@@ -108,6 +114,7 @@ export class Sync {
     this.writer = message.writer;
     this.online = message.online;
     this.owner = message.owner;
+    this.closed = Boolean(message.closed);
     this.iceServers = message.stun ? [{ urls: message.stun }] : [];
     await this.useKey(message.epoch, message.public_key);
     if (this.app.seed.epoch !== message.epoch) {
@@ -124,6 +131,7 @@ export class Sync {
   }
 
   async onReset(message) {
+    this.closed = false;
     this.closePeers();
     await this.useKey(message.epoch, message.public_key);
     await this.app.resetEpoch();
@@ -142,7 +150,9 @@ export class Sync {
     if (op.epoch !== this.epoch || this.ops.has(op.seq)) {
       return;
     }
-    const signed = new TextEncoder().encode(`${op.epoch}\n${op.seq}\n${op.time}\n${op.author}\n${op.owner}\n${op.korso}`);
+    const signed = new TextEncoder().encode(
+      `${op.epoch}\n${op.seq}\n${op.time}\n${op.author}\n${op.owner}\n${op.writer ? 1 : 0}\n${op.korso}`,
+    );
     const signature = Uint8Array.from(atob(op.signature), (c) => c.charCodeAt(0));
     const valid = await crypto.subtle.verify({ name: "Ed25519" }, this.key, signature, signed);
     if (!valid) {
@@ -271,6 +281,10 @@ export class Sync {
       const role = this.writer ? "kirjottaja" : "vieras (saa muokata vaan äpin tauluja)";
       status.textContent = `Sä oot ${this.me.name}, ${role}. Palvelimella ${this.online} selainta. Muutoksia ${this.ops.size}.`;
       status.dataset.mood = "good";
+      if (this.closed) {
+        status.textContent += " Steissin pubi on kiinni: muutoksia ei oteta vastaan ennen yön nollausta.";
+        status.dataset.mood = "bad";
+      }
     }
     const list = $("korso-peers");
     if (!list) {

@@ -4,18 +4,26 @@ const ROW_LIMIT = 500;
 const DEFAULT_ERROR = "Joku meni päin vittua.";
 
 const APP_RULES = [
-  "CREATE TABLE korso_tekija (omistaja TEXT)",
-  "INSERT INTO korso_tekija VALUES (NULL)",
+  "CREATE TABLE korso_tekija (omistaja TEXT, kirjottaja INTEGER NOT NULL)",
+  "INSERT INTO korso_tekija VALUES (NULL, 0)",
   `CREATE TRIGGER korso_varattu_piikki_lisays BEFORE INSERT ON steissin_piikki
-   WHEN (SELECT omistaja FROM asukkaat WHERE tunnus = NEW.asukas_id) IS NOT NULL
+   WHEN (SELECT kirjottaja FROM korso_tekija) = 0
+    AND (SELECT omistaja FROM asukkaat WHERE tunnus = NEW.asukas_id) IS NOT NULL
     AND (SELECT omistaja FROM asukkaat WHERE tunnus = NEW.asukas_id) IS NOT (SELECT omistaja FROM korso_tekija)
    BEGIN SELECT RAISE(ABORT, 'Tää piikki on varattu toiselle selaimelle.'); END`,
   `CREATE TRIGGER korso_varattu_piikki_muutos BEFORE UPDATE ON steissin_piikki
-   WHEN ((SELECT omistaja FROM asukkaat WHERE tunnus = OLD.asukas_id) IS NOT NULL
+   WHEN (SELECT kirjottaja FROM korso_tekija) = 0
+    AND (((SELECT omistaja FROM asukkaat WHERE tunnus = OLD.asukas_id) IS NOT NULL
          AND (SELECT omistaja FROM asukkaat WHERE tunnus = OLD.asukas_id) IS NOT (SELECT omistaja FROM korso_tekija))
      OR ((SELECT omistaja FROM asukkaat WHERE tunnus = NEW.asukas_id) IS NOT NULL
-         AND (SELECT omistaja FROM asukkaat WHERE tunnus = NEW.asukas_id) IS NOT (SELECT omistaja FROM korso_tekija))
+         AND (SELECT omistaja FROM asukkaat WHERE tunnus = NEW.asukas_id) IS NOT (SELECT omistaja FROM korso_tekija)))
    BEGIN SELECT RAISE(ABORT, 'Tää piikki on varattu toiselle selaimelle.'); END`,
+  `CREATE TRIGGER korso_vaan_oman_nollatun_voi_sulkea BEFORE DELETE ON asukkaat
+   WHEN (SELECT kirjottaja FROM korso_tekija) = 0
+    AND (OLD.omistaja IS NULL
+         OR OLD.omistaja IS NOT (SELECT omistaja FROM korso_tekija)
+         OR coalesce((SELECT sum(muutos_sentteinä) FROM steissin_piikki WHERE asukas_id = OLD.tunnus), 0) <> 0)
+   BEGIN SELECT RAISE(ABORT, 'Vaan oman piikin voi sulkea, ja vaan kun saldo on nolla.'); END`,
   `CREATE TRIGGER korso_varattu_nimi BEFORE INSERT ON asukkaat
    WHEN EXISTS (SELECT 1 FROM asukkaat WHERE lower(nimi) = lower(NEW.nimi))
    BEGIN SELECT RAISE(ABORT, 'Tää nimi on jo varattu.'); END`,
@@ -137,9 +145,9 @@ export class App {
     return this.translate(korso, null, this.sync.owner);
   }
 
-  async actAs(owner) {
-    const statement = await this.db.prepare("UPDATE korso_tekija SET omistaja = ?");
-    await statement.run(owner ?? null);
+  async actAs(owner, writer) {
+    const statement = await this.db.prepare("UPDATE korso_tekija SET omistaja = ?, kirjottaja = ?");
+    await statement.run(owner ?? null, writer ? 1 : 0);
   }
 
   async query(korso) {
@@ -170,7 +178,7 @@ export class App {
     }
     const output = new Output();
     await this.enqueue(async () => {
-      await this.actAs(this.sync.owner);
+      await this.actAs(this.sync.owner, this.sync.writer);
       await this.execute(translated.steps, output);
     });
     this.notify();
@@ -209,7 +217,7 @@ export class App {
       const output = new Output();
       if (translated.effect !== "read") {
         output.notice("Ei yhteyttä palvelimeen: tää muutos jäi vaan sun selaimeen.");
-        await this.actAs(this.sync.owner);
+        await this.actAs(this.sync.owner, this.sync.writer);
       }
       await this.execute(translated.steps, output);
       output.render(results);
@@ -257,7 +265,7 @@ export class App {
     const output = new Output();
     const translated = this.translate(op.korso, op.time, op.owner);
     if (translated.ok) {
-      await this.actAs(op.owner);
+      await this.actAs(op.owner, op.writer);
       await this.execute(translated.steps, output);
     } else {
       output.error(translated.error.message);

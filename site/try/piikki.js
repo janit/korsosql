@@ -21,6 +21,15 @@ async function main() {
   const select = $("piikki-asukas");
   await loadPeople(app, localStorage.getItem("piikki-asukas"));
   await loadFlats(app);
+  $("piikki-open").addEventListener("click", () => {
+    const form = $("piikki-new");
+    form.hidden = !form.hidden;
+    $("piikki-open").setAttribute("aria-expanded", String(!form.hidden));
+    if (!form.hidden) {
+      $("piikki-new-name").focus();
+    }
+  });
+  $("piikki-close").addEventListener("click", () => closeTab(app));
   $("piikki-new").addEventListener("submit", (event) => {
     event.preventDefault();
     openTab(app);
@@ -72,6 +81,27 @@ async function loadFlats(app) {
   $("piikki-new-flat").replaceChildren(...flats.map((flat) => new Option(flat.lempinimi, flat.tunnus)));
 }
 
+async function closeTab(app) {
+  const id = selectedPerson();
+  if (id === null || !window.confirm("Suljetaanko sun piikki? Nimi vapautuu muille.")) {
+    return;
+  }
+  const korso = `VIE TOST asukkaat TIETSÄ MISS tunnus ON NIINKU ${id};`;
+  $("piikki-spede").textContent = spedeRoute(410, "sule_piikki");
+  $("piikki-korso").textContent = korso;
+  feedback("Suljetaan piikkiä…");
+  const result = await app.change(korso);
+  if (!result.ok) {
+    const reason = result.reason || result.output?.blocks.find((b) => b.kind === "error")?.text || "ei onnistunu";
+    feedback(`Voe rähmä: ${reason}`, true);
+    return;
+  }
+  localStorage.removeItem("piikki-asukas");
+  await loadPeople(app, null);
+  await refresh(app);
+  feedback("Piikki suljettu. Kiitti ja moro!");
+}
+
 async function openTab(app) {
   const name = $("piikki-new-name").value.normalize("NFC").replace(/\s+/g, " ").trim();
   const flat = Number($("piikki-new-flat").value);
@@ -101,6 +131,8 @@ async function openTab(app) {
     await loadPeople(app, String(id));
   }
   $("piikki-new-name").value = "";
+  $("piikki-new").hidden = true;
+  $("piikki-open").setAttribute("aria-expanded", "false");
   await refresh(app);
   feedback(`Tervetuloa Steissille, ${name}! Piikki on auki ja varattu tälle selaimelle, eikä kukaan muu voi valita sitä.`);
 }
@@ -174,6 +206,11 @@ async function balance(app, id) {
 }
 
 async function refresh(app) {
+  const closed = app.sync.closed;
+  $("piikki-closed").hidden = !closed;
+  for (const button of document.querySelectorAll("#piikki-actions button, #piikki-close, #piikki-open, #piikki-new button")) {
+    button.disabled = closed;
+  }
   const id = selectedPerson();
   if (id === null) {
     return;
@@ -181,6 +218,10 @@ async function refresh(app) {
   const cents = await balance(app, id);
   $("piikki-saldo").textContent = euros(cents);
   $("piikki-mood").textContent = verdict(cents);
+  const [mine] = await app.query(
+    `VALKKAA KATO JOS omistaja ON NIINKU MINÄ() NII 1 MUUTE 0 HOMMA SELVÄ NIINKU oma TOST asukkaat TIETSÄ MISS tunnus ON NIINKU ${id};`,
+  );
+  $("piikki-close").hidden = !(mine?.oma === 1 && cents === 0);
   const recent = await app.query(`VALKKAA p.asukas_id NIINKU asukas, a.nimi NIINKU nimi, p.selite NIINKU selite,
     p.muutos_sentteinä NIINKU sentit, p.lisätty NIINKU lisätty
 TOST steissin_piikki NIINKU p OTTAA MESSIIN asukkaat NIINKU a SILLEE ET a.tunnus ON NIINKU p.asukas_id
@@ -213,15 +254,15 @@ function renderRecent(rows, selected) {
     if (row.asukas === selected) {
       item.className = "piikki-recent-selected";
     }
-    const who = document.createElement("strong");
-    who.textContent = row.nimi;
+    const what = document.createElement("strong");
+    what.textContent = row.selite;
     const amount = document.createElement("b");
     amount.textContent = euros(row.sentit);
-    const what = document.createElement("span");
-    what.textContent = row.selite;
+    const who = document.createElement("span");
+    who.textContent = row.nimi;
     const when = document.createElement("small");
     when.textContent = row.lisätty;
-    item.append(who, amount, what, when);
+    item.append(what, amount, who, when);
     list.append(item);
   }
   target.replaceChildren(list);

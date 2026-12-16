@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
+use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use axum::body::Body;
@@ -23,7 +24,7 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Notify};
 use tower_http::compression::CompressionLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 
@@ -31,13 +32,23 @@ static SITE: Dir = include_dir!("$CARGO_MANIFEST_DIR/../_site");
 
 const APP_TABLES: &[(&str, &[Action])] = &[
     ("steissin_piikki", &[Action::Insert, Action::Update]),
-    ("asukkaat", &[Action::Insert]),
+    ("asukkaat", &[Action::Insert, Action::Delete]),
 ];
-const MAX_CHANGE_BYTES: usize = 16 * 1024;
+const MAX_CHANGE_BYTES: usize = 8 * 1024;
+const MAX_LOG_BYTES: usize = 4 * 1024 * 1024;
 const MAX_SIGNAL_BYTES: usize = 16 * 1024;
+const MAX_MESSAGE_BYTES: usize = 32 * 1024;
+const MAX_CLIENTS: usize = 1000;
+const MAX_CLIENTS_PER_NETWORK: usize = 16;
+const OUTBOX_MESSAGES: usize = 512;
+const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 const BOOTSTRAP_PEERS: usize = 4;
-const SUBMIT_BURST: f64 = 5.0;
-const SUBMITS_PER_SECOND: f64 = 1.0;
+const SUBMIT_BURST: f64 = 10.0;
+const SUBMITS_PER_SECOND: f64 = 2.0;
+const SIGNAL_BURST: f64 = 60.0;
+const SIGNALS_PER_SECOND: f64 = 30.0;
+const STUN_BURST: f64 = 600.0;
+const STUN_REPLIES_PER_SECOND: f64 = 300.0;
 
 const FIRST_NAMES: &[&str] = &[
     "Aino", "Aleksi", "Anna", "Antero", "Anneli", "Antti", "Ari", "Arja", "Arto", "Eija", "Eino", "Eila", "Elina",
@@ -85,7 +96,10 @@ struct Inner {
     key: SigningKey,
     seed: String,
     ops: Vec<Op>,
+    log_bytes: usize,
     clients: HashMap<String, Client>,
+    networks: HashMap<String, Network>,
+    connections: usize,
 }
 
 struct Client {
@@ -93,9 +107,36 @@ struct Client {
     owner: String,
     group: String,
     writer: bool,
-    sender: mpsc::UnboundedSender<String>,
+    outbox: mpsc::Sender<String>,
+    kick: Arc<Notify>,
+    signals: Bucket,
+}
+
+struct Network {
+    connections: usize,
+    submits: Bucket,
+}
+
+struct Bucket {
     allowance: f64,
-    last_submit: Instant,
+    last: Instant,
+}
+
+impl Bucket {
+    fn full(burst: f64) -> Self {
+        Bucket { allowance: burst, last: Instant::now() }
+    }
+
+    fn take(&mut self, burst: f64, per_second: f64) -> bool {
+        let now = Instant::now();
+        self.allowance = (self.allowance + now.duration_since(self.last).as_secs_f64() * per_second).min(burst);
+        self.last = now;
+        if self.allowance < 1.0 {
+            return false;
+        }
+        self.allowance -= 1.0;
+        true
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -105,6 +146,7 @@ struct Op {
     time: String,
     author: String,
     owner: String,
+    writer: bool,
     korso: String,
     signature: String,
 }
@@ -132,7 +174,10 @@ async fn main() {
             key: SigningKey::generate(&mut OsRng),
             seed,
             ops: Vec::new(),
+            log_bytes: 0,
             clients: HashMap::new(),
+            networks: HashMap::new(),
+            connections: 0,
         }),
     });
     tokio::spawn(nightly_reset(shared.clone()));
@@ -256,6 +301,10 @@ fn new_epoch() -> String {
     format!("{:016x}", rand::thread_rng().gen::<u64>())
 }
 
+fn lock(shared: &Shared) -> MutexGuard<'_, Inner> {
+    shared.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 async fn nightly_reset(shared: Arc<Shared>) {
     loop {
         tokio::time::sleep(until_next(shared.options.reset_at)).await;
@@ -275,7 +324,7 @@ fn until_next((hours, minutes): (u32, u32)) -> Duration {
 
 fn reset(shared: &Shared) {
     let seed = load_seed(&shared.options.seeds);
-    let mut state = shared.state.lock().expect("state lock");
+    let mut state = lock(shared);
     match seed {
         Ok(seed) => state.seed = seed,
         Err(e) => eprintln!("korsosql-server: keeping the old seed: {e}"),
@@ -283,25 +332,27 @@ fn reset(shared: &Shared) {
     state.epoch = new_epoch();
     state.key = SigningKey::generate(&mut OsRng);
     state.ops.clear();
+    state.log_bytes = 0;
     let message = json!({
         "type": "reset",
         "epoch": state.epoch,
         "public_key": BASE64.encode(state.key.verifying_key().as_bytes()),
     })
     .to_string();
-    for client in state.clients.values() {
-        let _ = client.sender.send(message.clone());
-    }
+    broadcast(&state, &message);
     println!("korsosql-server: reset to the seed, epoch {}", state.epoch);
 }
 
 async fn seed_handler(State(shared): State<Arc<Shared>>) -> Response {
-    let state = shared.state.lock().expect("state lock");
+    let (epoch, seed) = {
+        let state = lock(&shared);
+        (state.epoch.clone(), state.seed.clone())
+    };
     Response::builder()
         .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
         .header(header::CACHE_CONTROL, "no-store")
-        .header("x-korso-epoch", state.epoch.as_str())
-        .body(Body::from(state.seed.clone()))
+        .header("x-korso-epoch", epoch)
+        .body(Body::from(seed))
         .expect("seed response")
 }
 
@@ -355,10 +406,19 @@ async fn socket_handler(
     State(shared): State<Arc<Shared>>,
     ConnectInfo(address): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Response {
     let group = client_group(&shared.options, address, &headers);
+    if !reserve_connection(&shared, &group) {
+        return (StatusCode::TOO_MANY_REQUESTS, "Liikaa yhteyksiä. Yritä hetken päästä uudestaan.").into_response();
+    }
     upgrade
-        .max_message_size(64 * 1024)
+        .max_message_size(MAX_MESSAGE_BYTES)
+        .max_frame_size(MAX_MESSAGE_BYTES)
+        .on_failed_upgrade({
+            let shared = shared.clone();
+            let group = group.clone();
+            move |_| release_connection(&shared, &group)
+        })
         .on_upgrade(move |socket| client_session(socket, shared, group))
 }
 
@@ -379,19 +439,58 @@ fn client_group(options: &Options, address: SocketAddr, headers: &HeaderMap) -> 
     }
 }
 
+fn reserve_connection(shared: &Shared, group: &str) -> bool {
+    let mut state = lock(shared);
+    if state.connections >= MAX_CLIENTS {
+        return false;
+    }
+    let network = state
+        .networks
+        .entry(group.to_string())
+        .or_insert_with(|| Network { connections: 0, submits: Bucket::full(SUBMIT_BURST) });
+    if network.connections >= MAX_CLIENTS_PER_NETWORK {
+        return false;
+    }
+    network.connections += 1;
+    state.connections += 1;
+    true
+}
+
+fn release_connection(shared: &Shared, group: &str) {
+    let mut state = lock(shared);
+    state.connections = state.connections.saturating_sub(1);
+    if let Some(network) = state.networks.get_mut(group) {
+        network.connections = network.connections.saturating_sub(1);
+        if network.connections == 0 {
+            state.networks.remove(group);
+        }
+    }
+}
+
 async fn client_session(socket: WebSocket, shared: Arc<Shared>, group: String) {
     let (mut sink, mut stream) = socket.split();
-    let (sender, mut receiver) = mpsc::unbounded_channel::<String>();
+    let (outbox, mut inbox) = mpsc::channel::<String>(OUTBOX_MESSAGES);
+    let kick = Arc::new(Notify::new());
     let forward = tokio::spawn(async move {
-        while let Some(text) = receiver.recv().await {
+        while let Some(text) = inbox.recv().await {
             if sink.send(Message::Text(text.into())).await.is_err() {
                 break;
             }
         }
     });
-    let id = format!("{:08x}", rand::thread_rng().gen::<u32>());
-    let mut joined = false;
-    while let Some(Ok(message)) = stream.next().await {
+    let id = format!("{:016x}", rand::thread_rng().gen::<u64>());
+    let mut outbox = Some(outbox);
+    let hello_deadline = tokio::time::sleep(HELLO_TIMEOUT);
+    tokio::pin!(hello_deadline);
+    loop {
+        let message = tokio::select! {
+            message = stream.next() => message,
+            _ = kick.notified() => break,
+            _ = &mut hello_deadline, if outbox.is_some() => break,
+        };
+        let Some(Ok(message)) = message else {
+            break;
+        };
         let Message::Text(text) = message else {
             continue;
         };
@@ -399,19 +498,23 @@ async fn client_session(socket: WebSocket, shared: Arc<Shared>, group: String) {
             continue;
         };
         match incoming {
-            Incoming::Hello { token, session } if !joined => {
-                joined = true;
-                join(&shared, &id, &group, token, session, sender.clone());
+            Incoming::Hello { token, session } => {
+                if let Some(outbox) = outbox.take() {
+                    join(&shared, &id, &group, token, session, outbox, kick.clone());
+                }
             }
-            Incoming::Submit { request, korso } if joined => submit(&shared, &id, request, korso),
-            Incoming::Signal { to, data } if joined => relay_signal(&shared, &id, &to, data),
+            Incoming::Submit { request, korso } if outbox.is_none() => submit(&shared, &id, request, korso),
+            Incoming::Signal { to, data } if outbox.is_none() => relay_signal(&shared, &id, &to, data),
             _ => {}
         }
     }
-    let mut state = shared.state.lock().expect("state lock");
-    state.clients.remove(&id);
-    broadcast_online(&state);
-    drop(state);
+    {
+        let mut state = lock(&shared);
+        if state.clients.remove(&id).is_some() {
+            broadcast_online(&state);
+        }
+    }
+    release_connection(&shared, &group);
     forward.abort();
 }
 
@@ -421,14 +524,15 @@ fn join(
     group: &str,
     token: Option<String>,
     session: Option<String>,
-    sender: mpsc::UnboundedSender<String>,
+    outbox: mpsc::Sender<String>,
+    kick: Arc<Notify>,
 ) {
     let owner = owner_id(session.as_deref());
     let writer = match (&shared.options.writer_token, token) {
         (Some(expected), Some(given)) => same_secret(expected, &given),
         _ => false,
     };
-    let mut state = shared.state.lock().expect("state lock");
+    let mut state = lock(shared);
     let name = unused_name(&state.clients);
     let mut near: Vec<serde_json::Value> = Vec::new();
     let mut far: Vec<serde_json::Value> = Vec::new();
@@ -455,9 +559,13 @@ fn join(
         "ops": state.ops,
         "peers": peers,
         "stun": shared.options.stun_url,
+        "closed": pub_is_closed(&state, shared.options.max_changes),
         "online": state.clients.len() + 1,
     });
-    let _ = sender.send(welcome.to_string());
+    if outbox.try_send(welcome.to_string()).is_err() {
+        kick.notify_one();
+        return;
+    }
     state.clients.insert(
         id.to_string(),
         Client {
@@ -465,9 +573,9 @@ fn join(
             owner,
             group: group.to_string(),
             writer,
-            sender,
-            allowance: SUBMIT_BURST,
-            last_submit: Instant::now(),
+            outbox,
+            kick,
+            signals: Bucket::full(SIGNAL_BURST),
         },
     );
     broadcast_online(&state);
@@ -508,57 +616,65 @@ fn same_secret(expected: &str, given: &str) -> bool {
 }
 
 fn submit(shared: &Shared, id: &str, request: u64, korso: String) {
-    let mut state = shared.state.lock().expect("state lock");
-    let max_changes = shared.options.max_changes;
-    let Some(client) = state.clients.get_mut(id) else {
-        return;
-    };
-    let now = Instant::now();
-    client.allowance = (client.allowance + now.duration_since(client.last_submit).as_secs_f64() * SUBMITS_PER_SECOND).min(SUBMIT_BURST);
-    client.last_submit = now;
     let reply = |reason: &str| json!({ "type": "rejected", "request": request, "reason": reason }).to_string();
-    if client.allowance < 1.0 {
-        let _ = client.sender.send(reply("Rauhotu vähän: liikaa muutoksia liian nopeesti."));
-        return;
-    }
-    client.allowance -= 1.0;
+    let (owner, writer, author, outbox) = {
+        let mut state = lock(shared);
+        let Some(client) = state.clients.get(id) else {
+            return;
+        };
+        let (group, outbox) = (client.group.clone(), client.outbox.clone());
+        let allowed = state.networks.get_mut(&group).is_some_and(|n| n.submits.take(SUBMIT_BURST, SUBMITS_PER_SECOND));
+        let client = state.clients.get(id).expect("client is still connected");
+        if !allowed {
+            let _ = outbox.try_send(reply("Rauhotu vähän: liikaa muutoksia liian nopeesti."));
+            return;
+        }
+        (client.owner.clone(), client.writer, client.name.clone(), outbox)
+    };
     if korso.len() > MAX_CHANGE_BYTES {
-        let _ = client.sender.send(reply("Muutos on liian iso: max 16 kilotavua."));
+        let _ = outbox.try_send(reply("Muutos on liian iso: max 8 kilotavua."));
         return;
     }
     let time = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
-    let owner = client.owner.clone();
-    let changes = match translate_as(&korso, Some(&time), Some(&owner)) {
-        Ok(steps) => changed_tables(&steps),
-        Err(e) => {
-            let _ = client.sender.send(reply(&format!("Rivi {}, sarake {}: {}", e.line, e.column, e.message)));
+    let translated = std::panic::catch_unwind(AssertUnwindSafe(|| translate_as(&korso, Some(&time), Some(&owner))));
+    let changes = match translated {
+        Ok(Ok(steps)) => changed_tables(&steps),
+        Ok(Err(e)) => {
+            let _ = outbox.try_send(reply(&format!("Rivi {}, sarake {}: {}", e.line, e.column, e.message)));
+            return;
+        }
+        Err(_) => {
+            eprintln!("korsosql-server: the translator panicked on a submitted change");
+            let _ = outbox.try_send(reply("Kääntäjä meni sekasin tästä. Kokeile jotain muuta."));
             return;
         }
     };
-    if let Some(problem) = refusal(&changes, client.writer) {
-        let _ = client.sender.send(reply(problem));
+    if let Some(problem) = refusal(&changes, writer) {
+        let _ = outbox.try_send(reply(problem));
         return;
     }
-    let author = client.name.clone();
-    if state.ops.len() >= max_changes {
-        let sender = state.clients.get(id).map(|c| c.sender.clone());
-        if let Some(sender) = sender {
-            let _ = sender.send(reply("Kanta on täynnä tältä päivältä. Odota yön nollausta."));
-        }
+    let mut state = lock(shared);
+    if pub_is_closed(&state, shared.options.max_changes) || state.log_bytes + korso.len() > MAX_LOG_BYTES {
+        let _ = outbox.try_send(reply("Steissin pubi on kiinni: tän päivän muutoksille varattu muisti on täynnä. Pubi aukee taas yön nollauksen jälkeen."));
         return;
     }
     let seq = state.ops.len() as u64 + 1;
-    let signed = format!("{}\n{seq}\n{time}\n{author}\n{owner}\n{korso}", state.epoch);
+    let writer_flag = if writer { 1 } else { 0 };
+    let signed = format!("{}\n{seq}\n{time}\n{author}\n{owner}\n{writer_flag}\n{korso}", state.epoch);
     let signature = BASE64.encode(state.key.sign(signed.as_bytes()).to_bytes());
-    let op = Op { epoch: state.epoch.clone(), seq, time, author, owner, korso, signature };
+    state.log_bytes += korso.len();
+    let op = Op { epoch: state.epoch.clone(), seq, time, author, owner, writer, korso, signature };
     let message = json!({ "type": "op", "op": op }).to_string();
     state.ops.push(op);
-    if let Some(client) = state.clients.get(id) {
-        let _ = client.sender.send(json!({ "type": "accepted", "request": request, "seq": seq }).to_string());
+    let _ = outbox.try_send(json!({ "type": "accepted", "request": request, "seq": seq }).to_string());
+    broadcast(&state, &message);
+    if pub_is_closed(&state, shared.options.max_changes) {
+        broadcast(&state, &json!({ "type": "closed", "reason": "Steissin pubi on kiinni: tän päivän muutoksille varattu muisti on täynnä. Pubi aukee taas yön nollauksen jälkeen." }).to_string());
     }
-    for client in state.clients.values() {
-        let _ = client.sender.send(message.clone());
-    }
+}
+
+fn pub_is_closed(state: &Inner, max_changes: usize) -> bool {
+    state.ops.len() >= max_changes || state.log_bytes + MAX_CHANGE_BYTES > MAX_LOG_BYTES
 }
 
 fn refusal(changes: &[(Action, Option<String>)], writer: bool) -> Option<&'static str> {
@@ -574,26 +690,43 @@ fn refusal(changes: &[(Action, Option<String>)], writer: bool) -> Option<&'stati
             .any(|(name, actions)| table.as_deref() == Some(*name) && actions.contains(action))
     });
     (!allowed).then_some(
-        "Ei lupaa: vieraat saa vaan sen mitä Piikki Pro tekee: lisätä ja muuttaa taulua steissin_piikki ja lisätä ittensä tauluun asukkaat. Muuhun tarvii kirjottajan avaimen.",
+        "Ei lupaa: vieraat saa vaan sen mitä Piikki Pro tekee: lisätä ja muuttaa taulua steissin_piikki, ja avata ja sulkea oman piikin taulussa asukkaat. Muuhun tarvii kirjottajan avaimen.",
     )
 }
 
 fn relay_signal(shared: &Shared, from: &str, to: &str, data: serde_json::Value) {
-    let state = shared.state.lock().expect("state lock");
-    let (Some(sender), Some(target)) = (state.clients.get(from), state.clients.get(to)) else {
+    let mut state = lock(shared);
+    let Some(sender) = state.clients.get_mut(from) else {
         return;
     };
-    let near = sender.group == target.group;
-    let message = json!({ "type": "signal", "from": from, "name": sender.name, "near": near, "data": data }).to_string();
+    if !sender.signals.take(SIGNAL_BURST, SIGNALS_PER_SECOND) {
+        return;
+    }
+    let (name, group) = (sender.name.clone(), sender.group.clone());
+    let Some(target) = state.clients.get(to) else {
+        return;
+    };
+    let near = group == target.group;
+    let message = json!({ "type": "signal", "from": from, "name": name, "near": near, "data": data }).to_string();
     if message.len() <= MAX_SIGNAL_BYTES {
-        let _ = target.sender.send(message);
+        deliver(target, message);
+    }
+}
+
+fn broadcast(state: &Inner, message: &str) {
+    for client in state.clients.values() {
+        deliver(client, message.to_string());
     }
 }
 
 fn broadcast_online(state: &Inner) {
     let message = json!({ "type": "online", "count": state.clients.len() }).to_string();
-    for client in state.clients.values() {
-        let _ = client.sender.send(message.clone());
+    broadcast(state, &message);
+}
+
+fn deliver(client: &Client, message: String) {
+    if client.outbox.try_send(message).is_err() {
+        client.kick.notify_one();
     }
 }
 
@@ -601,11 +734,15 @@ const STUN_MAGIC: u32 = 0x2112_A442;
 
 async fn stun_server(socket: tokio::net::UdpSocket) {
     let mut buffer = [0u8; 576];
+    let mut replies = Bucket::full(STUN_BURST);
     loop {
         let Ok((len, from)) = socket.recv_from(&mut buffer).await else {
             continue;
         };
-        if let Some(reply) = stun_binding_reply(&buffer[..len], from) {
+        let Some(reply) = stun_binding_reply(&buffer[..len], from) else {
+            continue;
+        };
+        if replies.take(STUN_BURST, STUN_REPLIES_PER_SECOND) {
             let _ = socket.send_to(&reply, from).await;
         }
     }
@@ -699,7 +836,17 @@ mod tests {
         assert!(refusal(&vec![(Action::Update, Some("asukkaat".to_string()))], false).is_some());
         assert!(refusal(&insert("mestat"), false).is_some());
         assert!(refusal(&vec![(Action::Delete, Some("steissin_piikki".to_string()))], false).is_some());
+        assert_eq!(refusal(&vec![(Action::Delete, Some("asukkaat".to_string()))], false), None);
         assert_eq!(refusal(&vec![(Action::Delete, Some("steissin_piikki".to_string()))], true), None);
         assert!(refusal(&[], true).is_some());
+    }
+
+    #[test]
+    fn a_bucket_refuses_once_its_burst_is_spent() {
+        let mut bucket = Bucket::full(3.0);
+        assert!(bucket.take(3.0, 0.0));
+        assert!(bucket.take(3.0, 0.0));
+        assert!(bucket.take(3.0, 0.0));
+        assert!(!bucket.take(3.0, 0.0));
     }
 }

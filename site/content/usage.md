@@ -29,7 +29,7 @@ KORSOSQL_WRITER_TOKEN=pitkä-salainen-avain \
 | `--max-changes N` | Montako jaettua muutosta sallitaan nollausten välissä. Oletus 5000. |
 | `--stun OSOITE` | Vastaa myös STUN-pyyntöihin tässä UDP-osoitteessa, esim. `[::]:3478`. Tällä selaimet löytää suorat yhteydet myös eri verkkojen välillä. |
 | `--stun-url URL` | STUN-osoite, joka kerrotaan selaimille, esim. `stun:korsosql.256.fi:3478`. |
-| `KORSOSQL_WRITER_TOKEN` | Kirjottajan avain. Ilman avainta selain saa vaan sen, mitä Piikki Pro tekee: lisätä ja muuttaa taulua `steissin_piikki` ja lisätä rivejä tauluun `asukkaat`. Avaimella saa tehä mitä vaan. |
+| `KORSOSQL_WRITER_TOKEN` | Kirjottajan avain. Ilman avainta selain saa vaan sen, mitä Piikki Pro tekee: lisätä ja muuttaa taulua `steissin_piikki`, ja avata ja sulkea oma piikki taulussa `asukkaat`. Avaimella saa tehä mitä vaan. |
 
 Palvelin pitää kaiken muistissa. Levylle ei kirjoteta mitään. Joka nollauksessa siemendumppi luetaan levyltä uusiks, eli siemenen voi vaihtaa lennosta ja se tulee voimaan seuraavassa nollauksessa.
 

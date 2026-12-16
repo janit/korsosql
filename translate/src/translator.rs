@@ -14,6 +14,7 @@ pub fn translate_as(source: &str, now: Option<&str>, owner: Option<&str>) -> Res
         now: now.map(quote_text),
         owner: owner.map(quote_text),
         in_try: 0,
+        blocks: 0,
     };
     translator.program()
 }
@@ -25,7 +26,10 @@ struct Translator<'a> {
     now: Option<String>,
     owner: Option<String>,
     in_try: usize,
+    blocks: usize,
 }
+
+const MAX_BLOCK_DEPTH: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Clause {
@@ -226,16 +230,27 @@ impl Translator<'_> {
     }
 
     fn try_block(&mut self) -> Result<Step, Error> {
+        self.enter_block()?;
         self.in_try += 1;
         let body = self.statements_until(&[&["JOS", "KUSEE"]])?;
         self.expect(&["JOS", "KUSEE"])?;
         let handler = self.statements_until(&[&["HOMMA", "SELVÄ"]])?;
         self.expect(&["HOMMA", "SELVÄ"])?;
         self.in_try -= 1;
+        self.blocks -= 1;
         Ok(Step::Try { body, handler })
     }
 
+    fn enter_block(&mut self) -> Result<(), Error> {
+        if self.blocks >= MAX_BLOCK_DEPTH {
+            return Err(self.error_at(self.pos.saturating_sub(1), "too many nested YRITÄ or JOS blocks"));
+        }
+        self.blocks += 1;
+        Ok(())
+    }
+
     fn if_block(&mut self) -> Result<Step, Error> {
+        self.enter_block()?;
         let condition_start = self.pos;
         let condition_end = self.find_then()?;
         let condition = self.body(condition_start, condition_end, Distinct::Sql)?.text;
@@ -243,6 +258,7 @@ impl Translator<'_> {
         let then = self.statements_until(&[&["MUUTE"], &["HOMMA", "SELVÄ"]])?;
         let otherwise = if self.eat(&["MUUTE"]) { self.statements_until(&[&["HOMMA", "SELVÄ"]])? } else { Vec::new() };
         self.expect(&["HOMMA", "SELVÄ"])?;
+        self.blocks -= 1;
         Ok(Step::If { condition, then, otherwise })
     }
 
@@ -503,6 +519,7 @@ impl Translator<'_> {
         self.expect(&["PISTÄ"])?;
         let body = self.body(self.pos, end, Distinct::Sql)?;
         self.pos = end;
+        self.check_write_clauses(&body, end)?;
         Ok((limited_write(&format!("UPDATE {table} SET"), &table, &body), unquote(&table)))
     }
 
@@ -515,7 +532,26 @@ impl Translator<'_> {
         let table = self.name()?;
         let body = self.body(self.pos, end, Distinct::Sql)?;
         self.pos = end;
+        self.check_write_clauses(&body, end)?;
         Ok((limited_write(&format!("DELETE FROM {table}"), &table, &body), unquote(&table)))
+    }
+
+    fn check_write_clauses(&self, body: &Body, end: usize) -> Result<(), Error> {
+        let order = [Clause::Where, Clause::OrderBy, Clause::Limit, Clause::Returning];
+        let mut last = 0;
+        for (clause, _) in &body.clauses {
+            let Some(rank) = order.iter().position(|c| c == clause) else {
+                return Err(self.error_at(end.saturating_sub(1), "VAIHA and VIE only take TIETSÄ MISS, JA NIINKO JÄRJESTYKSES, MUT VAA and JA NÄYTÄ VIEL"));
+            };
+            if rank < last {
+                return Err(self.error_at(
+                    end.saturating_sub(1),
+                    "VAIHA and VIE need their parts in this order: TIETSÄ MISS, JA NIINKO JÄRJESTYKSES, MUT VAA, JA NÄYTÄ VIEL",
+                ));
+            }
+            last = rank;
+        }
+        Ok(())
     }
 
     fn alter(&mut self, end: usize) -> Result<Found, Error> {
@@ -916,6 +952,7 @@ impl Translator<'_> {
             now: self.now.clone(),
             owner: self.owner.clone(),
             in_try: self.in_try,
+            blocks: self.blocks,
         }
     }
 
