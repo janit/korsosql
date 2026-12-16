@@ -224,7 +224,7 @@ def page_title(page):
     if page.get("seo_title"):
         return page["seo_title"]
     if not page["slug"]:
-        return "KorsoSQL: SQL Korson murteella"
+        return "KorsoSQL: SQL:ää korsoks"
     if SITE_NAME in page["title"]:
         return page["title"]
     return f"{page['title']} · {SITE_NAME}"
