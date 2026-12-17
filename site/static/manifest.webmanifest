@@ -1,0 +1,22 @@
+{
+  "id": "/piikki/",
+  "name": "Piikki Pro – KorsoSQL",
+  "short_name": "Piikki Pro",
+  "description": "Enterprise-grade piikinhallinta Steissille. Toimii myös ilman nettiä.",
+  "lang": "fi",
+  "start_url": "/piikki/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f7f7",
+  "theme_color": "#006bb7",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Kokeile KorsoSQL:ää", "short_name": "Kokeile", "url": "/try/" },
+    { "name": "Piikki Pro", "short_name": "Piikki", "url": "/piikki/" }
+  ]
+}

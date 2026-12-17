@@ -22,11 +22,25 @@ export class Sync {
     this.closed = false;
   }
 
+  async prepare() {
+    this.owner = localStorage.getItem("korsosql-omistaja") || (await ownerOf(sessionSecret()));
+    this.writer = Boolean(localStorage.getItem("korsosql-writer-token"));
+  }
+
+  available() {
+    return ["http:", "https:"].includes(location.protocol);
+  }
+
   start() {
-    if (!["http:", "https:"].includes(location.protocol)) {
+    if (!this.available()) {
       this.render("Ei palvelinta: muutokset jää tähän selaimeen.");
       return;
     }
+    window.addEventListener("online", () => {
+      if (!this.me) {
+        this.reconnect();
+      }
+    });
     this.open();
   }
 
@@ -54,10 +68,12 @@ export class Sync {
       this.me = null;
       this.closePeers();
       for (const resolve of this.requests.values()) {
-        resolve({ ok: false, reason: "Yhteys palvelimeen katkes. Muutos ei menny läpi." });
+        resolve({ ok: false, lost: true, reason: "Yhteys palvelimeen katkes. Muutos ei menny läpi." });
       }
       this.requests.clear();
-      this.render("Ei yhteyttä palvelimeen. Yritetään uudestaan…");
+      this.app.offline = true;
+      const waiting = this.app.queuedCount();
+      this.render(`Ei yhteyttä palvelimeen, offline-moodi päällä${waiting ? `: ${waiting} muutosta jonossa` : ""}. Yritetään uudestaan…`);
       setTimeout(() => this.open(), RECONNECT_MS);
     };
   }
@@ -90,7 +106,7 @@ export class Sync {
       case "rejected": {
         const resolve = this.requests.get(message.request);
         this.requests.delete(message.request);
-        resolve?.(message.type === "accepted" ? { ok: true, seq: message.seq } : { ok: false, reason: message.reason });
+        resolve?.(message.type === "accepted" ? { ok: true, seq: message.seq } : { ok: false, reason: message.reason, slowDown: message.reason.startsWith("Rauhotu") });
         return;
       }
       case "signal":
@@ -115,14 +131,22 @@ export class Sync {
     this.writer = message.writer;
     this.online = message.online;
     this.owner = message.owner;
+    localStorage.setItem("korsosql-omistaja", message.owner);
     this.closed = Boolean(message.closed);
     this.iceServers = message.stun ? [{ urls: message.stun }] : [];
+    this.app.offline = false;
     await this.useKey(message.epoch, message.public_key);
+    const queued = this.app.queuedCount() > 0;
     if (this.app.seed.epoch !== message.epoch) {
       await this.app.resetEpoch();
+    } else if (queued) {
+      await this.app.dropLocalChanges();
     }
     for (const op of message.ops) {
       await this.onOp(op, null);
+    }
+    if (queued) {
+      this.app.sendQueue();
     }
     for (const peer of message.peers) {
       this.connectTo(peer.id, peer.name, peer.near);
@@ -372,12 +396,18 @@ class Peer {
       if (!this.connection) {
         this.setup();
       }
+      if (this.connection.signalingState === "have-local-offer") {
+        if (this.sync.me.id < this.id) {
+          return;
+        }
+        await this.connection.setLocalDescription({ type: "rollback" });
+      }
       await this.connection.setRemoteDescription({ type: "offer", sdp: data.sdp });
       await this.flushCandidates();
       const answer = await this.connection.createAnswer();
       await this.connection.setLocalDescription(answer);
       this.signal({ kind: "answer", sdp: answer.sdp });
-    } else if (data.kind === "answer" && this.connection) {
+    } else if (data.kind === "answer" && this.connection && this.connection.signalingState === "have-local-offer") {
       await this.connection.setRemoteDescription({ type: "answer", sdp: data.sdp });
       await this.flushCandidates();
     } else if (data.kind === "ice") {
@@ -454,4 +484,9 @@ function isWellFormedOp(op) {
     op.korso.length <= MAX_KORSO_LENGTH &&
     typeof op.signature === "string"
   );
+}
+
+async function ownerOf(secret) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`korsosql-omistaja:${secret}`));
+  return [...new Uint8Array(digest).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

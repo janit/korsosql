@@ -98,26 +98,39 @@ export class App {
     this.myRequests = new Map();
     this.waiters = new Map();
     this.listeners = [];
+    this.flushListeners = [];
+    this.flushing = false;
+    this.offline = false;
     this.sync = new Sync(this);
   }
 
   async start() {
     await this.loadSeed();
+    await this.sync.prepare();
     await this.rebuild();
     this.sync.start();
   }
 
   async loadSeed() {
-    const response = await fetch("/api/seed").catch(() => null);
+    const response = await fetch("/api/seed", { cache: "no-store" }).catch(() => null);
     if (response && response.ok) {
       this.seed = { epoch: response.headers.get("x-korso-epoch"), text: await response.text() };
+      this.offline = false;
+      rememberSeed(this.seed);
       return;
     }
+    const saved = savedState();
+    if (saved) {
+      this.seed = { epoch: saved.epoch, text: saved.seed };
+      this.offline = true;
+      return;
+    }
+    this.offline = !navigator.onLine;
     const parts = await Promise.all(["./steissi.ksql", "./steissi-1337.ksql"].map((f) => fetch(new URL(f, import.meta.url)).then((r) => r.text())));
     this.seed = { epoch: null, text: parts.join("\n") };
   }
 
-  rebuild(message) {
+  rebuild(message, { withQueue = true } = {}) {
     return this.enqueue(async () => {
       setStatus("Ladataan kantaa…");
       if (this.db) {
@@ -133,11 +146,102 @@ export class App {
         await this.db.exec(sql);
       }
       this.applied = 0;
+      for (const op of savedOps(this.seed.epoch)) {
+        if (!this.pendingOps.has(op.seq)) {
+          this.pendingOps.set(op.seq, op);
+        }
+      }
       await this.applyPending();
-      setStatus(message || "Valmista. Kirjota KorsoSQL:ää ja paina Aja (Ctrl+Enter).", "good");
+      if (withQueue) {
+        await this.applyQueueLocally();
+      }
+      setStatus(message || this.readyText(), this.offline ? "" : "good");
       this.renderSchema();
       this.notify();
     });
+  }
+
+  readyText() {
+    if (this.offline) {
+      const waiting = queuedChanges().length;
+      return `Offline-moodi: kanta on tallessa tässä selaimessa${waiting ? `, ${waiting} muutosta jonossa` : ""}. Muutokset lähtee muille ku netti palaa.`;
+    }
+    return "Valmista. Kirjota KorsoSQL:ää ja paina Aja (Ctrl+Enter).";
+  }
+
+  async applyQueueLocally() {
+    for (const change of queuedChanges()) {
+      if (change.epoch !== this.seed.epoch) {
+        continue;
+      }
+      const translated = this.translate(change.korso, change.time, change.owner);
+      if (!translated.ok) {
+        continue;
+      }
+      await this.actAs(change.owner, change.writer);
+      await this.execute(translated.steps, new Output());
+    }
+  }
+
+  queuedCount() {
+    return queuedChanges().length;
+  }
+
+  onFlush(listener) {
+    this.flushListeners.push(listener);
+  }
+
+  async dropLocalChanges() {
+    await this.rebuild(null, { withQueue: false });
+  }
+
+  async sendQueue() {
+    if (this.flushing) {
+      return;
+    }
+    this.flushing = true;
+    const report = { sent: 0, failed: [], dropped: 0, left: 0 };
+    try {
+      let changes = queuedChanges();
+      const current = changes.filter((change) => change.epoch === this.seed.epoch);
+      report.dropped = changes.length - current.length;
+      changes = current;
+      saveQueue(changes);
+      while (changes.length > 0 && this.sync.canSubmit()) {
+        const reply = await this.sync.submit(changes[0].korso);
+        if (!reply.ok && reply.lost) {
+          break;
+        }
+        if (!reply.ok && reply.slowDown) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          continue;
+        }
+        const change = changes.shift();
+        saveQueue(changes);
+        if (!reply.ok) {
+          report.failed.push(`${firstLine(change.korso)}: ${reply.reason}`);
+          continue;
+        }
+        const output = await new Promise((resolve) => this.waiters.set(reply.seq, resolve));
+        if (output.failed) {
+          const error = output.blocks.find((block) => block.kind === "error");
+          report.failed.push(`${firstLine(change.korso)}: ${error ? error.text : "ei menny läpi"}`);
+        } else {
+          report.sent++;
+        }
+      }
+      report.left = changes.length;
+    } finally {
+      this.flushing = false;
+    }
+    if (report.left > 0) {
+      await this.rebuild();
+    }
+    for (const listener of this.flushListeners) {
+      listener(report);
+    }
+    this.notify();
+    return report;
   }
 
   enqueue(work) {
@@ -177,7 +281,7 @@ export class App {
     if (!translated.ok) {
       return { ok: false, reason: translated.error.message };
     }
-    if (this.sync.canSubmit()) {
+    if (this.sync.canSubmit() && !this.flushing && queuedChanges().length === 0) {
       const reply = await this.sync.submit(korso);
       if (!reply.ok) {
         return reply;
@@ -185,13 +289,23 @@ export class App {
       const output = await new Promise((resolve) => this.waiters.set(reply.seq, resolve));
       return { ok: !output.failed, seq: reply.seq, output };
     }
+    const output = await this.runLocallyAndQueue(korso, translated);
+    return { ok: !output.failed, output, queued: this.sync.available() && !output.failed, local: true };
+  }
+
+  async runLocallyAndQueue(korso, translated) {
     const output = new Output();
+    const change = { korso, epoch: this.seed.epoch, owner: this.sync.owner, writer: this.sync.writer, time: localTime() };
     await this.enqueue(async () => {
-      await this.actAs(this.sync.owner, this.sync.writer);
+      await this.actAs(change.owner, change.writer);
       await this.execute(translated.steps, output);
     });
+    if (!output.failed && this.sync.available()) {
+      saveQueue([...queuedChanges(), change]);
+      this.sync.render();
+    }
     this.notify();
-    return { ok: !output.failed, output, local: true };
+    return output;
   }
 
   notify() {
@@ -208,7 +322,7 @@ export class App {
       output.render(results);
       return;
     }
-    if (translated.effect !== "read" && this.sync.canSubmit()) {
+    if (translated.effect !== "read" && this.sync.canSubmit() && !this.flushing && queuedChanges().length === 0) {
       setStatus("Lähetetään muutos palvelimelle…");
       const reply = await this.sync.submit(source);
       if (!reply.ok) {
@@ -222,18 +336,22 @@ export class App {
       setStatus(`Muutos #${reply.seq} hyväksytty, ajetaan kaikilla.`, "good");
       return;
     }
+    if (translated.effect !== "read") {
+      const output = await this.runLocallyAndQueue(source, translated);
+      if (this.sync.available() && !output.failed) {
+        output.notice("Ei yhteyttä palvelimeen: muutos tehtiin tähän selaimeen ja se on jonossa. Se lähtee muille ku yhteys palaa.");
+      } else if (!output.failed) {
+        output.notice("Ei palvelinta: tää muutos jäi vaan sun selaimeen.");
+      }
+      output.render(results);
+      this.renderSchema();
+      return;
+    }
     await this.enqueue(async () => {
       const output = new Output();
-      if (translated.effect !== "read") {
-        output.notice("Ei yhteyttä palvelimeen: tää muutos jäi vaan sun selaimeen.");
-        await this.actAs(this.sync.owner, this.sync.writer);
-      }
       await this.execute(translated.steps, output);
       output.render(results);
     });
-    if (translated.effect !== "read") {
-      this.renderSchema();
-    }
   }
 
   async execute(steps, output) {
@@ -280,6 +398,7 @@ export class App {
       output.error(translated.error.message);
     }
     this.applied = op.seq;
+    rememberOp(op);
     const target = this.myRequests.get(op.seq);
     if (target) {
       this.myRequests.delete(op.seq);
@@ -297,6 +416,7 @@ export class App {
 
   async resetEpoch() {
     this.pendingOps.clear();
+    forgetOps();
     await this.loadSeed();
     await this.rebuild("Yön nollaus: kanta on taas tehtaan asetuksilla.");
   }
@@ -584,3 +704,75 @@ export function setStatus(text, mood = "") {
 }
 
 const MAX_PENDING_OPS = 10000;
+
+const STATE_KEY = "korsosql-tila";
+const QUEUE_KEY = "korsosql-jono";
+
+function savedState() {
+  try {
+    const state = JSON.parse(localStorage.getItem(STATE_KEY) || "null");
+    return state && typeof state.seed === "string" && Array.isArray(state.ops) ? state : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeState(state) {
+  try {
+    localStorage.setItem(STATE_KEY, JSON.stringify(state));
+  } catch (error) {
+    console.warn("Kantaa ei saatu tallennettua selaimeen:", error);
+  }
+}
+
+function rememberSeed(seed) {
+  const saved = savedState();
+  const ops = saved && saved.epoch === seed.epoch ? saved.ops : [];
+  writeState({ epoch: seed.epoch, seed: seed.text, ops });
+}
+
+function rememberOp(op) {
+  const saved = savedState();
+  if (!saved || saved.epoch !== op.epoch || saved.ops.some((known) => known.seq === op.seq)) {
+    return;
+  }
+  saved.ops.push(op);
+  writeState(saved);
+}
+
+function forgetOps() {
+  const saved = savedState();
+  if (saved) {
+    writeState({ ...saved, ops: [] });
+  }
+}
+
+function savedOps(epoch) {
+  const saved = savedState();
+  return saved && saved.epoch === epoch ? saved.ops.filter((op) => Number.isInteger(op.seq)) : [];
+}
+
+function queuedChanges() {
+  try {
+    const queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]");
+    return Array.isArray(queue) ? queue.filter((change) => typeof change.korso === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveQueue(changes) {
+  try {
+    if (changes.length === 0) {
+      localStorage.removeItem(QUEUE_KEY);
+    } else {
+      localStorage.setItem(QUEUE_KEY, JSON.stringify(changes));
+    }
+  } catch (error) {
+    console.warn("Jonoa ei saatu tallennettua:", error);
+  }
+}
+
+function localTime() {
+  return new Date().toISOString().slice(0, 19).replace("T", " ");
+}

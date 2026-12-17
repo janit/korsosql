@@ -123,6 +123,7 @@ def main():
     for static in (SITE / "static").iterdir():
         shutil.copy(static, out / static.name)
     copy_try_files(out, Path(args.wasm))
+    write_service_worker(out)
 
     print(f"Built {len(PAGES)} pages into {out} for {base_url}")
 
@@ -138,6 +139,29 @@ def copy_try_files(out, wasm):
     shutil.copy(wasm, out / "try" / "korsosql.wasm")
     (out / "vendor" / "turso").mkdir(parents=True, exist_ok=True)
     shutil.copy(turso, out / "vendor" / "turso" / "turso.js")
+
+
+OFFLINE_SKIPPED = {"sw.js", "llms.txt", "llms-full.txt", "sitemap.xml", "robots.txt", "crest.txt"}
+
+
+def write_service_worker(out):
+    files = []
+    digest = hashlib.sha256()
+    for path in sorted(p for p in out.rglob("*") if p.is_file()):
+        relative = path.relative_to(out).as_posix()
+        if relative in OFFLINE_SKIPPED or relative.endswith(".md"):
+            continue
+        digest.update(relative.encode())
+        digest.update(path.read_bytes())
+        if relative == "index.html":
+            files.append("/")
+        elif relative.endswith("/index.html"):
+            files.append("/" + relative[: -len("index.html")])
+        else:
+            files.append("/" + relative)
+    template = (SITE / "sw.js").read_text(encoding="utf-8")
+    worker = template.replace("__VERSION__", digest.hexdigest()[:16]).replace("__FILES__", json.dumps(files, indent=2))
+    write(out / "sw.js", worker)
 
 
 def korso_x(markdown):
@@ -394,6 +418,11 @@ TEMPLATE = """<!doctype html>
 {md_link}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Piikki Pro">
+<script src="/pwa.js" defer></script>
 <meta name="theme-color" content="#006bb7">
 <meta name="color-scheme" content="light">
 <meta property="og:type" content="{og_type}">

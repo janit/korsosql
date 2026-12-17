@@ -17,6 +17,7 @@ main().catch((error) => {
 
 let wanted = null;
 let updating = Promise.resolve();
+let people = [];
 
 function choose(id) {
   wanted = id === null || id === undefined || id === "" ? null : String(id);
@@ -37,7 +38,11 @@ function update(app) {
 
 async function main() {
   const app = await startEngine();
-  setStatus("Piikki Pro on tuotannossa. Valitse asiakas.", "good");
+  if (app.offline) {
+    setStatus(app.readyText());
+  } else {
+    setStatus("Piikki Pro on tuotannossa. Valitse asiakas.", "good");
+  }
   const select = $("piikki-asukas");
   choose(localStorage.getItem("piikki-asukas"));
   await loadFlats(app);
@@ -73,15 +78,41 @@ async function main() {
   payAll.addEventListener("click", () => payEverything(app));
   $("piikki-actions").append(payAll);
   app.onChange(() => update(app));
+  app.onFlush((report) => {
+    localStorage.removeItem("piikki-valitse-oma");
+    feedback(flushText(report), report.failed.length > 0);
+  });
   await update(app);
+  if (app.offline) {
+    feedback("Ei nettiä, mut Piikki Pro toimii: kaikki menee jonoon ja lähtee muille ku yhteys palaa.");
+  }
+}
+
+function flushText(report) {
+  const parts = [`Netti palas: ${report.sent} jonossa ollutta muutosta meni kaikille.`];
+  if (report.failed.length > 0) {
+    parts.push(`${report.failed.length} ei menny läpi: ${report.failed.join("; ")}`);
+  }
+  if (report.dropped > 0) {
+    parts.push(`${report.dropped} heitettiin pois, koska yön nollaus ehti välissä.`);
+  }
+  if (report.left > 0) {
+    parts.push(`${report.left} odottaa vielä jonossa.`);
+  }
+  return parts.join(" ");
 }
 
 async function loadPeople(app) {
   const select = $("piikki-asukas");
-  const people = await app.query(`VALKKAA tunnus, nimi, KATO JOS omistaja ON JOTAI NII 1 MUUTE 0 HOMMA SELVÄ NIINKU oma
+  people = await app.query(`VALKKAA tunnus, nimi, KATO JOS omistaja ON JOTAI NII 1 MUUTE 0 HOMMA SELVÄ NIINKU oma
 TOST asukkaat
 TIETSÄ MISS omistaja EI OO MITÄÄ TAI SIT omistaja ON NIINKU MINÄ()
 JA NIINKO JÄRJESTYKSES oma ALAS, nimi;`);
+  const ownName = localStorage.getItem("piikki-oma-nimi");
+  const own = people.find((p) => p.oma && p.nimi === ownName);
+  if (own && localStorage.getItem("piikki-valitse-oma")) {
+    choose(own.tunnus);
+  }
   if (!people.some((p) => String(p.tunnus) === wanted)) {
     choose(people[0]?.tunnus ?? null);
   }
@@ -105,7 +136,7 @@ async function closeTab(app) {
   if (id === null || !window.confirm("Suljetaanko sun piikki? Nimi vapautuu muille.")) {
     return;
   }
-  const korso = `VIE TOST asukkaat TIETSÄ MISS tunnus ON NIINKU ${id};`;
+  const korso = `VIE TOST asukkaat TIETSÄ MISS ${personMatch(id, "tunnus")};`;
   feedback("Suljetaan piikkiä…");
   const routed = runRoute(app, 410, "sule_piikki", korso);
   if (!routed.ok) {
@@ -120,6 +151,7 @@ async function closeTab(app) {
   }
   choose(null);
   localStorage.removeItem("piikki-oma-nimi");
+  localStorage.removeItem("piikki-valitse-oma");
   app.sync.reconnect();
   await update(app);
   feedback("Piikki suljettu. Kiitti ja moro!");
@@ -156,12 +188,37 @@ async function openTab(app) {
     choose(id);
   }
   localStorage.setItem("piikki-oma-nimi", name);
+  if (result.queued) {
+    localStorage.setItem("piikki-valitse-oma", "1");
+  }
   app.sync.reconnect();
   $("piikki-new-name").value = "";
   $("piikki-new").hidden = true;
   $("piikki-open").setAttribute("aria-expanded", "false");
   await update(app);
-  feedback(`Tervetuloa Steissille, ${name}! Piikki on auki ja varattu tälle selaimelle, eikä kukaa muu voi valita sitä.`);
+  const later = result.queued ? " Ei nettiä: piikki on jonossa ja varataan ku yhteys palaa." : "";
+  feedback(`Tervetuloa Steissille, ${name}! Piikki on auki ja varattu tälle selaimelle, eikä kukaa muu voi valita sitä.${later}`);
+}
+
+function ownPerson(id) {
+  return people.find((p) => p.tunnus === id && p.oma);
+}
+
+function personId(id) {
+  const own = ownPerson(id);
+  if (!own) {
+    return String(id);
+  }
+  return `(VALKKAA tunnus TOST asukkaat TIETSÄ MISS ${ownMatch(own)})`;
+}
+
+function personMatch(id, column) {
+  const own = ownPerson(id);
+  return own ? ownMatch(own) : `${column} ON NIINKU ${id}`;
+}
+
+function ownMatch(own) {
+  return `omistaja ON NIINKU MINÄ() JA TIETSÄ nimi ON NIINKU '${own.nimi.replaceAll("'", "''")}'`;
 }
 
 function selectedPerson() {
@@ -174,7 +231,7 @@ async function addToTab(app, action) {
   if (id === null) {
     return;
   }
-  const korso = `PAA steissin_piikki (asukas_id, selite, muutos_sentteinä)\nNÄÄ VITUN (${id}, '${action.selite}', ${action.sentit});`;
+  const korso = `PAA steissin_piikki (asukas_id, selite, muutos_sentteinä)\nNÄÄ VITUN (${personId(id)}, '${action.selite}', ${action.sentit});`;
   await send(app, action.route, action.name, korso, `${action.selite}: kirjattu.`);
 }
 
@@ -188,7 +245,7 @@ async function payEverything(app) {
     feedback("Ei oo mitään maksettavaa. Puhtaat paperit!");
     return;
   }
-  const korso = `PAA steissin_piikki (asukas_id, selite, muutos_sentteinä)\nNÄÄ VITUN (${id}, 'Koko piikki maksettu', ${-cents});`;
+  const korso = `PAA steissin_piikki (asukas_id, selite, muutos_sentteinä)\nNÄÄ VITUN (${personId(id)}, 'Koko piikki maksettu', ${-cents});`;
   await send(app, 402, "maksu", korso, `Maksettu ${euros(cents)}. Respect.`);
 }
 
@@ -207,7 +264,11 @@ async function send(app, route, name, korso, success) {
     feedback(`Voe rähmä: ${reason}`, true);
     return;
   }
-  const where = result.local ? "vaan tähän selaimeen (ei yhteyttä)" : `kaikille, muutos #${result.seq}`;
+  const where = result.queued
+    ? "jonoon (ei nettiä), lähtee kaikille ku yhteys palaa"
+    : result.local
+      ? "vaan tähän selaimeen (ei palvelinta)"
+      : `kaikille, muutos #${result.seq}`;
   feedback(`${success} Meni ${where}, ${ms} ms.`);
 }
 
