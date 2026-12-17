@@ -32,6 +32,20 @@
     <h2>Kuka on kusessa</h2>
     <ol id="piikki-top" class="piikki-top"></ol>
   </section>
+  <section class="piikki-card piikki-sound-card">
+    <h2>Ääniyhteys</h2>
+    <p class="korso-muted korso-small">Ei nettiä? Puhelimet voi laulaa piikin muutokset toisilleen. Jokane laulaa omalla taajuudella, kaikki kuulee kaikkia yhtä aikaa, ja laulu on salattu ja allekirjotettu. Ääni kulkee <a href="https://github.com/janit/cheet">cheet</a>-kirjastolla.</p>
+    <label for="piikki-voice" class="korso-label">Ääni</label>
+    <select id="piikki-voice">
+      <option value="tones">Modeemi (nopee)</option>
+      <option value="bird">Lintu (huomaamaton)</option>
+    </select>
+    <div class="piikki-actions">
+      <button id="piikki-sound" type="button">Laita ääni päälle</button>
+      <button id="piikki-sing" type="button" class="piikki-pay" hidden>Laula jono uudestaan</button>
+    </div>
+    <p id="piikki-sound-status" class="korso-small" aria-live="polite">Ääni ei oo päällä.</p>
+  </section>
   <section class="piikki-card piikki-wide">
     <h2>Konepellin alla</h2>
     <p>Piikki Pron bäkkäri on oikeet <a href="https://github.com/janit/spedescript">SpedeScriptii</a>. Jokane napinpainallus rakentaa reittiohjelman, SpedeScript-tulkki (Rustia, WASMina) ajaa sen sun selaimessa, ja ohjelman tulostama KorsoSQL on se, mikä lähetetään. Jos reitti päätyy <code>voe_rahma</code>an, mitään ei lähetetä.</p>

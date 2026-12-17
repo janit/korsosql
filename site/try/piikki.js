@@ -1,3 +1,4 @@
+import { setupSound } from "./aani.js";
 import { setStatus, startEngine } from "./engine.js";
 
 const $ = (id) => document.getElementById(id);
@@ -78,6 +79,7 @@ async function main() {
   payAll.addEventListener("click", () => payEverything(app));
   $("piikki-actions").append(payAll);
   app.onChange(() => update(app));
+  setupSound(app, feedback);
   app.onFlush((report) => {
     localStorage.removeItem("piikki-valitse-oma");
     feedback(flushText(report), report.failed.length > 0);

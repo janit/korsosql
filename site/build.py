@@ -134,11 +134,17 @@ def copy_try_files(out, wasm):
     turso = SITE / "vendor" / "turso" / "turso.js"
     if not turso.exists():
         raise SystemExit(f"{turso} is missing: run site/fetch-vendor.sh first")
-    for name in ("engine.js", "try-page.js", "piikki.js", "sync.js", "examples.js", "steissi.ksql", "steissi-1337.ksql"):
+    for name in ("engine.js", "try-page.js", "piikki.js", "aani.js", "sync.js", "examples.js", "steissi.ksql", "steissi-1337.ksql"):
         shutil.copy(SITE / "try" / name, out / "try" / name)
     shutil.copy(wasm, out / "try" / "korsosql.wasm")
     (out / "vendor" / "turso").mkdir(parents=True, exist_ok=True)
     shutil.copy(turso, out / "vendor" / "turso" / "turso.js")
+    cheet = SITE / "vendor" / "cheet"
+    if not (cheet / "cheet.wasm").exists():
+        raise SystemExit(f"{cheet} is missing: run site/fetch-vendor.sh first")
+    (out / "vendor" / "cheet").mkdir(parents=True, exist_ok=True)
+    for name in ("cheet.js", "cheet-worklet.js", "cheet.wasm", "LICENSE"):
+        shutil.copy(cheet / name, out / "vendor" / "cheet" / name)
 
 
 OFFLINE_SKIPPED = {"sw.js", "llms.txt", "llms-full.txt", "sitemap.xml", "robots.txt", "crest.txt"}

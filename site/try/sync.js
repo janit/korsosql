@@ -139,7 +139,7 @@ export class Sync {
     const queued = this.app.queuedCount() > 0;
     if (this.app.seed.epoch !== message.epoch) {
       await this.app.resetEpoch();
-    } else if (queued) {
+    } else if (this.app.hasLocalChanges()) {
       await this.app.dropLocalChanges();
     }
     for (const op of message.ops) {

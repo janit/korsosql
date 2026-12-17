@@ -99,6 +99,7 @@ export class App {
     this.waiters = new Map();
     this.listeners = [];
     this.flushListeners = [];
+    this.queuedListeners = [];
     this.flushing = false;
     this.offline = false;
     this.sync = new Sync(this);
@@ -154,6 +155,7 @@ export class App {
       await this.applyPending();
       if (withQueue) {
         await this.applyQueueLocally();
+        await this.applyHeardLocally();
       }
       setStatus(message || this.readyText(), this.offline ? "" : "good");
       this.renderSchema();
@@ -183,6 +185,49 @@ export class App {
     }
   }
 
+  async applyHeardLocally() {
+    for (const change of heardChanges()) {
+      if (change.epoch === this.seed.epoch) {
+        await this.runHeard(change);
+      }
+    }
+  }
+
+  async runHeard(change) {
+    const translated = this.translate(change.korso, change.time, change.owner);
+    if (!translated.ok) {
+      return false;
+    }
+    const output = new Output();
+    await this.actAs(change.owner, false);
+    await this.execute(translated.steps, output);
+    return !output.failed;
+  }
+
+  async applyHeard(change) {
+    if (change.epoch !== this.seed.epoch || heardChanges().some((known) => known.id === change.id)) {
+      return false;
+    }
+    const applied = await this.enqueue(() => this.runHeard(change));
+    if (applied) {
+      saveHeard([...heardChanges(), change]);
+      this.notify();
+    }
+    return applied;
+  }
+
+  ownQueue() {
+    return queuedChanges().filter((change) => change.epoch === this.seed.epoch);
+  }
+
+  hasLocalChanges() {
+    return queuedChanges().length > 0 || heardChanges().length > 0;
+  }
+
+  onQueued(listener) {
+    this.queuedListeners.push(listener);
+  }
+
   queuedCount() {
     return queuedChanges().length;
   }
@@ -192,6 +237,7 @@ export class App {
   }
 
   async dropLocalChanges() {
+    saveHeard([]);
     await this.rebuild(null, { withQueue: false });
   }
 
@@ -295,7 +341,7 @@ export class App {
 
   async runLocallyAndQueue(korso, translated) {
     const output = new Output();
-    const change = { korso, epoch: this.seed.epoch, owner: this.sync.owner, writer: this.sync.writer, time: localTime() };
+    const change = { id: randomId(), korso, epoch: this.seed.epoch, owner: this.sync.owner, writer: this.sync.writer, time: localTime() };
     await this.enqueue(async () => {
       await this.actAs(change.owner, change.writer);
       await this.execute(translated.steps, output);
@@ -303,6 +349,9 @@ export class App {
     if (!output.failed && this.sync.available()) {
       saveQueue([...queuedChanges(), change]);
       this.sync.render();
+      for (const listener of this.queuedListeners) {
+        listener(change);
+      }
     }
     this.notify();
     return output;
@@ -417,6 +466,7 @@ export class App {
   async resetEpoch() {
     this.pendingOps.clear();
     forgetOps();
+    saveHeard([]);
     await this.loadSeed();
     await this.rebuild("Yön nollaus: kanta on taas tehtaan asetuksilla.");
   }
@@ -707,6 +757,8 @@ const MAX_PENDING_OPS = 10000;
 
 const STATE_KEY = "korsosql-tila";
 const QUEUE_KEY = "korsosql-jono";
+const HEARD_KEY = "korsosql-kuultu";
+const MAX_HEARD = 500;
 
 function savedState() {
   try {
@@ -775,4 +827,29 @@ function saveQueue(changes) {
 
 function localTime() {
   return new Date().toISOString().slice(0, 19).replace("T", " ");
+}
+
+function heardChanges() {
+  try {
+    const heard = JSON.parse(localStorage.getItem(HEARD_KEY) || "[]");
+    return Array.isArray(heard) ? heard.filter((change) => typeof change.korso === "string" && typeof change.id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveHeard(changes) {
+  try {
+    if (changes.length === 0) {
+      localStorage.removeItem(HEARD_KEY);
+    } else {
+      localStorage.setItem(HEARD_KEY, JSON.stringify(changes.slice(-MAX_HEARD)));
+    }
+  } catch (error) {
+    console.warn("Kuultuja muutoksia ei saatu tallennettua:", error);
+  }
+}
+
+function randomId() {
+  return [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
