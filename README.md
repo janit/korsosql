@@ -53,7 +53,7 @@ Palvelin rajottaa muutokset kahteen sekunnissa per verkko (purskeena kymmenen), 
 
 Piikki Pro on PWA: sen voi asentaa puhelimeen, ja service worker pitää koko saitin, kääntäjän ja kannan välimuistissa. Kanta, palvelimelta tulleet muutokset ja oma jono tallennetaan selaimeen, joten sivu toimii offlinessa myös uudelleenlatauksen jälkeen. Ku yhteys palaa, jono lähetetään palvelimelle.
 
-Ilman nettiä, vaikka prepaid olis tyhjä, Piikki Pro osaa laulaa: jonoon menevät muutokset lähetetään äänenä [cheet](https://github.com/janit/cheet)-kirjastolla, ja muiden laulamat muutokset näkyy heti. Jokane laulaa omalla taajuudella, laulu on salattu Piikki Pron yhteisellä avaimella ja allekirjotettu, ja sama muutos käsitellään vaan kerran. Vaan alkuperäinen laulaja lähettää muutoksen palvelimelle, ja kuullut muutokset pudotetaan ku netti palaa.
+Piikki Pro osaa laulaa, jotta lähellä olevat puhelimet ilman nettiä (vaikka prepaid olis tyhjä) pysyy mukana: ku ääni on päällä, jokane muutos lähetetään myös äänenä [cheet](https://github.com/janit/cheet)-kirjastolla, ja muiden laulamat muutokset näkyy heti. Jokane laulaa omalla taajuudella, laulu on salattu Piikki Pron yhteisellä avaimella ja allekirjotettu, ja sama muutos käsitellään vaan kerran. Puhelin, jolla on netti, ei käytä kuulemiaan muutoksia, koska se saa ne palvelimelta. Vaan alkuperäinen laulaja lähettää muutoksen palvelimelle, ja kuullut muutokset pudotetaan ku netti palaa, joten mitään ei lasketa kahteen kertaan.
 
 ## SpedeScript-tulkki
 

@@ -99,7 +99,7 @@ export class App {
     this.waiters = new Map();
     this.listeners = [];
     this.flushListeners = [];
-    this.queuedListeners = [];
+    this.madeListeners = [];
     this.flushing = false;
     this.offline = false;
     this.sync = new Sync(this);
@@ -205,6 +205,9 @@ export class App {
   }
 
   async applyHeard(change) {
+    if (this.sync.canSubmit()) {
+      return false;
+    }
     if (change.epoch !== this.seed.epoch || heardChanges().some((known) => known.id === change.id)) {
       return false;
     }
@@ -224,8 +227,14 @@ export class App {
     return queuedChanges().length > 0 || heardChanges().length > 0;
   }
 
-  onQueued(listener) {
-    this.queuedListeners.push(listener);
+  onMade(listener) {
+    this.madeListeners.push(listener);
+  }
+
+  tellMade(change) {
+    for (const listener of this.madeListeners) {
+      listener(change);
+    }
   }
 
   queuedCount() {
@@ -333,6 +342,9 @@ export class App {
         return reply;
       }
       const output = await new Promise((resolve) => this.waiters.set(reply.seq, resolve));
+      if (!output.failed) {
+        this.tellMade({ id: randomId(), korso, epoch: this.seed.epoch, owner: this.sync.owner, writer: this.sync.writer, time: localTime() });
+      }
       return { ok: !output.failed, seq: reply.seq, output };
     }
     const output = await this.runLocallyAndQueue(korso, translated);
@@ -349,9 +361,7 @@ export class App {
     if (!output.failed && this.sync.available()) {
       saveQueue([...queuedChanges(), change]);
       this.sync.render();
-      for (const listener of this.queuedListeners) {
-        listener(change);
-      }
+      this.tellMade(change);
     }
     this.notify();
     return output;

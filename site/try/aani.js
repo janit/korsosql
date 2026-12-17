@@ -62,7 +62,7 @@ export function setupSound(app, feedback) {
 
   $("piikki-sing").addEventListener("click", singQueue);
 
-  app.onQueued((change) => {
+  app.onMade((change) => {
     if (cheet) {
       sing([change]);
     }
