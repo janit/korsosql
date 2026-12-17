@@ -39,6 +39,7 @@ export function setupSound(app, feedback) {
     try {
       cheet = await createCheet({
         voice: $("piikki-voice").value,
+        wpm: Number($("piikki-wpm").value || 20),
         passphrase: PASSPHRASE,
         dictionary: DICTIONARY,
         storageKey: "piikki-cheet",
@@ -50,6 +51,7 @@ export function setupSound(app, feedback) {
       $("piikki-sound").textContent = "Sammuta ääni";
       $("piikki-sing").hidden = false;
       $("piikki-voice").disabled = true;
+      $("piikki-wpm").disabled = true;
       singQueue();
     } catch (error) {
       cheet = null;
@@ -62,6 +64,10 @@ export function setupSound(app, feedback) {
 
   $("piikki-sing").addEventListener("click", singQueue);
 
+  $("piikki-voice").addEventListener("change", () => {
+    $("piikki-wpm-row").hidden = $("piikki-voice").value !== "morse";
+  });
+
   app.onMade((change) => {
     if (cheet) {
       sing([change]);
@@ -72,6 +78,7 @@ export function setupSound(app, feedback) {
     $("piikki-sound").textContent = "Laita ääni päälle";
     $("piikki-sing").hidden = true;
     $("piikki-voice").disabled = false;
+    $("piikki-wpm").disabled = false;
     status("Ääni ei oo päällä.");
   }
 
