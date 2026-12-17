@@ -1,4 +1,4 @@
-# Meistä
+# Meitseist
 
 ## Mistä tää alko
 

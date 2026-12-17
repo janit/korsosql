@@ -49,4 +49,4 @@ Spexi on **2.0-draftti** ja kaikki on vielä vähän beetaa. [Jutskista](/jutska
 - [Jutskat](/jutskat/): kaikki SQL-sanat ja niiden Korso-vastineet.
 - [Pystytys](/usage/): miten palvelin pystytetään omalle raudalle.
 - [Fullstäk Spede](/fullstack-spede/): tarina siitä, miten seuraava alusta syntyy.
-- [Meistä](/about/): mistä tää kaikki alko.
+- [Meitseist](/about/): mistä tää kaikki alko.

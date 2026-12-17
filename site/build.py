@@ -64,7 +64,7 @@ PAGES = [
     {
         "slug": "about",
         "source": SITE / "content" / "about.md",
-        "nav": "Meistä",
+        "nav": "Meitseist",
         "description": "Mistä KorsoSQL tulee: Paul-Erik Törrösen alkuperäinen sivu vuodelta 2006, ja logo.",
     },
 ]
@@ -380,7 +380,7 @@ def llms_txt(base_url):
         f"- [Etusivu]({base_url}/index.md): Lyhyt esittely ja esimerkki.",
         f"- [Piikki Pro]({base_url}/piikki.md): Vitsiäppi KorsoSQL:n päällä.",
         f"- [Fullstäk Spede]({base_url}/fullstack-spede.md): Keksitty tarina SpedeScriptistä ja KorsoSQL:stä.",
-        f"- [Meistä]({base_url}/about.md): Historia ja kiitokset.",
+        f"- [Meitseist]({base_url}/about.md): Historia ja kiitokset.",
         f"- [Kaikki yhdessä]({base_url}/llms-full.txt): Kaikki sivut yhessä tiedostossa.",
         f"- [Lähdekoodi]({REPO_URL}): Spexi, kääntäjä, palvelin ja saitti.",
         "",
