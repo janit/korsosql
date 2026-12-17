@@ -2,7 +2,7 @@
 set -euo pipefail
 TURSO_VERSION="0.8.4"
 CRICKET_REPOSITORY="https://github.com/janit/cricket.git"
-CRICKET_COMMIT="bce8f79c0b2378170a3eec546141eb513e0cbf1a"
+CRICKET_COMMIT="0587f6a2b55a1d315b70ec5b49fb0be4b741b85f"
 
 here="$(cd "$(dirname "$0")" && pwd)"
 vendor="$here/vendor"
