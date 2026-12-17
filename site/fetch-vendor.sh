@@ -2,7 +2,7 @@
 set -euo pipefail
 TURSO_VERSION="0.8.4"
 CHEET_REPOSITORY="https://github.com/janit/cheet.git"
-CHEET_COMMIT="f4da3167561c516e39250af6b6c3a6e00325bb9c"
+CHEET_COMMIT="709defdcaf888a7146c5140b6c58a07e9ddbe989"
 
 here="$(cd "$(dirname "$0")" && pwd)"
 vendor="$here/vendor"
