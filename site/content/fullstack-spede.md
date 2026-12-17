@@ -30,7 +30,7 @@ suottaapi olla
 eheheh
 ```
 
-– Ensimmäinen kieli, jossa koodin oikeellisuus on kääntäjän vastuulla eikä mun, Spede selitti. – Zero-cost abstraktio. Se kääntyy suoraan C++:ksi, eli ajetaan rautaa vasten.
+– Ensimmäinen kieli, jossa koodin oikeellisuus on kääntäjän vastuulla eikä mun, Spede selitti. – Zero-cost abstraktio. Se kääntyy suoraa 68k assyx, eli ajetaan rautaa vasten.
 
 Arkkitehti ei tajunnu. Spede jatko konffausta paremmalla porukalla.
 
