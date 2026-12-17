@@ -1,5 +1,30 @@
 # Muutokset
 
+## v4.2.0 "free bird" (17.12.2026)
+
+Piikki Pro lähti lentoon: se toimii ilman nettiä ja osaa laulaa. Prepaid tyhjä? Ei haittaa: piikkiin voi kirjata vaikka liittymässä ei olis senttiäkään, koska puhelimet laulaa muutokset toisilleen.
+
+### Offline
+
+- Piikki Pron voi asentaa puhelimeen äppinä, ja se toimii iha ilman nettiä. Koko saitti ja kanta on selaimen välimuistissa.
+- Ku nettiä ei oo, muutokset menee jonoon ja kanta tallennetaan selaimeen, joten sivun voi ladata uusiks offlinessa ja kaikki on tallessa.
+- Ku netti palaa, jono lähetetään muille ja Piikki Pro kertoo mitä meni läpi.
+- Oma piikki löytyy nimellä eikä rivinumerolla, joten offlinessa avattuun piikkiin voi lisätä heti.
+
+### Ääniyhteys
+
+- Ei nettiä? Puhelimet laulaa jonossa olevat muutokset toisilleen. Jokane laulaa omalla taajuudella, joten kaikki voi laulaa yhtä aikaa, ja kaikki kuulee kaikkia.
+- Prepaid loppu kesken illan? Piikki toimii silti: laita ääni päälle, niin kaveri kuulee sun tuopit, ja ne lähtee eteenpäin ku jollain on taas nettiä.
+- Kaks ääntä: modeemi (nopee) ja lintu (huomaamaton).
+- Laulu on salattu ja allekirjotettu, ja sama muutos käsitellään vaan kerran, vaikka sen kuulis monta kertaa.
+- Kuullut muutokset näkyy heti. Ku netti palaa, ne pudotetaan, koska vaan alkuperäinen laulaja lähettää muutoksen palvelimelle. Kukaa ei maksa kahteen kertaan.
+- Ääni kulkee uudella [cheet](https://github.com/janit/cheet)-kirjastolla, joka on oma reponsa ja kelpaa mihin tahansa äppiin.
+
+### Muut
+
+- Fixattu: WebRTC kaatui joskus, ku kaks selainta soitti toisilleen yhtä aikaa.
+- Etusivun otsikko on "KorsoSQL: SQL:ää korsoks".
+
 ## v71.55.17 "Korso-ääss-kuul" (16.12.2026)
 
 - KorsoSQL on nyt "SQL:ää korsoks" joka paikassa: etusivulla, READMEssä ja hakukoneille näkyvässä kuvauksessa.

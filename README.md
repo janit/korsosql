@@ -49,6 +49,12 @@ Luvat:
 
 Palvelin rajottaa muutokset kahteen sekunnissa per verkko (purskeena kymmenen), max 8 kt per muutos, max 16 yhteyttä per verkko ja 200 yhteensä. Päivän muutoksille on varattu 1 megatavu ja oletuksena max 5000 muutosta, ja päivän laskuri pidetään vaan muistissa. Jokasen asiakkaan lähtevä jono on max 2 megaa ja kaikkien yhteensä 32 megaa, ja systemd antaa koko pannulle max 128 megaa. Kun raja tulee vastaan, Steissin pubi menee kiinni ja muutoksia ei oteta vastaan ennen yön nollausta.
 
+## Offline ja ääniyhteys
+
+Piikki Pro on PWA: sen voi asentaa puhelimeen, ja service worker pitää koko saitin, kääntäjän ja kannan välimuistissa. Kanta, palvelimelta tulleet muutokset ja oma jono tallennetaan selaimeen, joten sivu toimii offlinessa myös uudelleenlatauksen jälkeen. Ku yhteys palaa, jono lähetetään palvelimelle.
+
+Ilman nettiä, vaikka prepaid olis tyhjä, Piikki Pro osaa laulaa: jonoon menevät muutokset lähetetään äänenä [cheet](https://github.com/janit/cheet)-kirjastolla, ja muiden laulamat muutokset näkyy heti. Jokane laulaa omalla taajuudella, laulu on salattu Piikki Pron yhteisellä avaimella ja allekirjotettu, ja sama muutos käsitellään vaan kerran. Vaan alkuperäinen laulaja lähettää muutoksen palvelimelle, ja kuullut muutokset pudotetaan ku netti palaa.
+
 ## SpedeScript-tulkki
 
 Piikki Pron bäkkäri on [SpedeScriptiä](https://github.com/janit/spedescript). `translate/src/spede.rs` on tulkki, joka parsii SpedeScript-ohjelman syntaksipuuks ja ajaa sen niinku C++ ajais `spedescriptlib.hpp`:n kanssa: `nimittain` hyppää ekaan täsmäävään `suattaapi_olla_etta`-haaraan tai `vuan_suattaapi_olla`an, haarat valuu seuraavaan, `helvata` tulostaa ja katkasee, ja `voe_rahma` tulostaa "Voe rähmä" ja lopettaa koodilla 1. Tulkkia on verrattu oikeisiin käännettyihin ohjelmiin satunnaisilla ohjelmilla.
@@ -72,12 +78,12 @@ Fuzz-kohteet tsekkaa, ettei kääntäjä ikinä paniikkaa, ettei tuotettu SQL si
 
 ## Buildaus
 
-Tarvitaan Rust (`wasm32-unknown-unknown`-targetilla), npm ja uv.
+Tarvitaan Rust (`wasm32-unknown-unknown`-targetilla), npm, git ja uv.
 
 ```
 cargo test
 cargo build --release --target wasm32-unknown-unknown -p korsosql-translate
-site/fetch-vendor.sh                 # hakee Turson selainversion npm:stä
+site/fetch-vendor.sh                 # hakee Turson npm:stä ja buildaa cheetin sen reposta
 uv run --with markdown site/build.py                 # buildaa saitin kansioon _site/
 cargo build --release -p korsosql-server
 ```
