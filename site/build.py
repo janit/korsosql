@@ -456,9 +456,9 @@ TEMPLATE = """<!doctype html>
 <a class="brand" href="/" aria-label="KorsoSQL etusivu"><pre class="crest mini" aria-hidden="true">{crest}</pre><span class="word">Korso<b>SQL</b></span></a>
 <nav aria-label="Päävalikko">
 {nav}
-<a href="{repo}">Kääntämätö sorsa</a>
 </nav>
 </header>
+<a class="sorsa" href="{repo}"><span aria-hidden="true">🦆</span> Kääntämätö sorsa</a>
 <main id="main">
 {body}
 </main>
