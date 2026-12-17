@@ -1,5 +1,12 @@
 # Muutokset
 
+## v42.42.0 "totuus ulkona" (17.12.2026)
+
+- Piikki Pro sai uuden äänen: **Aalto**. Kaheksan kantoaaltoa soi yhtä aikaa, jokane vaihtaa vaihettaan joka 32. millisekunti, ja virheet korjataan samalla Viterbi-dekooderilla ku Wi-Fissä. Piikin muutos menee äänenä noin 9 sekunnissa, ku modeemilla meni yli puol minuuttia.
+- Aalto on nyt äänivalikon eka, modeemi on "vanha mut varma" ja lintu on edelleen huomaamaton.
+- Kuus puhelinta voi laulaa yhtä aikaa, ja oma kaiutin saa olla 28 desibeliä kovempaa ku naapuri ilman et naapurin laulu hukkuu.
+- [cheet](https://github.com/janit/cheet) päivitetty: uus aalto-ääni ja tieto siitä, miten pitkällä lähetys menee. [chitter.256.fi](https://chitter.256.fi/) näyttää sen pystypalkkina, jossa merkit lähtee yks kerrallaan.
+
 ## v4.2.0 "free bird" (17.12.2026)
 
 Piikki Pro lähti lentoon: se toimii ilman nettiä ja osaa laulaa. Prepaid tyhjä? Ei haittaa: piikkiin voi kirjata vaikka liittymässä ei olis senttiäkään, koska puhelimet laulaa muutokset toisilleen.
