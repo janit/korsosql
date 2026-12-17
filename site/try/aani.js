@@ -1,4 +1,4 @@
-import { createCheet } from "../vendor/cheet/cheet.js";
+import { createCricket } from "../vendor/cricket/cricket.js";
 
 const $ = (id) => document.getElementById(id);
 const FORMAT = 1;
@@ -20,16 +20,16 @@ export const DICTIONARY = [
 ].join("");
 
 export function setupSound(app, feedback) {
-  let cheet = null;
+  let cricket = null;
   let starting = false;
 
   $("piikki-sound").addEventListener("click", async () => {
     if (starting) {
       return;
     }
-    if (cheet) {
-      await cheet.stop();
-      cheet = null;
+    if (cricket) {
+      await cricket.stop();
+      cricket = null;
       showOff();
       return;
     }
@@ -37,14 +37,14 @@ export function setupSound(app, feedback) {
     $("piikki-sound").disabled = true;
     status("Pyydetään lupaa mikkiin ja kuunnellaan hetki, ennen ku valitaan oma taajuus…");
     try {
-      cheet = await createCheet({
+      cricket = await createCricket({
         voice: $("piikki-voice").value,
         wpm: Number($("piikki-wpm").value || 20),
         passphrase: PASSPHRASE,
         dictionary: DICTIONARY,
         storageKey: "piikki-cheet",
-        wasmUrl: new URL("../vendor/cheet/cheet.wasm", import.meta.url),
-        workletUrl: new URL("../vendor/cheet/cheet-worklet.js", import.meta.url),
+        wasmUrl: new URL("../vendor/cricket/cricket.wasm", import.meta.url),
+        workletUrl: new URL("../vendor/cricket/cricket-worklet.js", import.meta.url),
         onStatus: onStatus,
         onMessage: (message) => onHeard(message),
       });
@@ -54,7 +54,7 @@ export function setupSound(app, feedback) {
       $("piikki-wpm").disabled = true;
       singQueue();
     } catch (error) {
-      cheet = null;
+      cricket = null;
       status(`Ääni ei lähteny päälle: ${error.message}`);
     } finally {
       starting = false;
@@ -69,7 +69,7 @@ export function setupSound(app, feedback) {
   });
 
   app.onMade((change) => {
-    if (cheet) {
+    if (cricket) {
       sing([change]);
     }
   });
@@ -94,18 +94,18 @@ export function setupSound(app, feedback) {
   function sing(changes) {
     let seconds = 0;
     for (const change of changes) {
-      seconds += cheet.send(encode(change)).seconds;
+      seconds += cricket.send(encode(change)).seconds;
     }
     status(`${slotText()} Lauletaan ${changes.length} muutosta, noin ${Math.ceil(seconds)} s. Pidä puhelin lähellä muita.`);
   }
 
   function slotText() {
-    const [from, to] = cheet.slots[cheet.slot];
+    const [from, to] = cricket.slots[cricket.slot];
     return `Sun taajuus on ${Math.round(from)}–${Math.round(to)} Hz.`;
   }
 
   function onStatus(update) {
-    if (update.sending === 0 && cheet) {
+    if (update.sending === 0 && cricket) {
       status(`${slotText()} Laulettu. Kuunnellaan muita.`);
     }
     if (update.refused === "wrong-key" || update.refused === "no-key") {
