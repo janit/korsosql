@@ -1,6 +1,6 @@
 # Pystytys
 
-Koko roska on yks Rust-binääri: `korsosql-server`. Se sisältää koko saitin, kääntäjän WASMina ja Turson selainversion, ja hoitaa P2P-synkan. Ei Dockeria, ei Vagranttia, ei Ansiblee. Kopioi binääri serverille ja aja.
+Koko roska on yks Rust-binääri: `korsosql-server`. Se sisältää koko saitin, kääntäjän WASMina ja Turson selainversion, ja hoitaa P2P-synkan. Ei Dockeria, ei Vagranttia, ei Ansiblee. Kopioi binääri serverille ja aja. Jos ei kelpaa ni forkkaa ja tuunaa: [github.com/janit/korsosql](https://github.com/janit/korsosql)
 
 ## Buildaus
 
